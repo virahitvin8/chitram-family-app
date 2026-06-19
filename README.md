@@ -1,7 +1,18 @@
 <div align="center">
 
-<!-- Capsule Render animated header — github.com/kyechan99/capsule-render -->
-![header](https://capsule-render.vercel.app/api?type=waving&color=0d1230,f0b429&height=200&section=header&text=CHITRAM&fontSize=70&fontColor=f0b429&fontAlignY=35&desc=Family%20Telugu%20Movie%20Hub%20%7C%20NGRK%20Families&descAlignY=55&descColor=c0c4d8&animation=fadeIn)
+  <table align="center" style="border: none; border-collapse: collapse; background: transparent;">
+    <tr style="border: none; background: transparent;">
+      <td style="border: none; padding: 10px; background: transparent; vertical-align: middle;">
+        <img src="./app-icon.png" alt="Chitram Logo" width="100" style="border-radius: 20px; box-shadow: 0 4px 20px rgba(0,0,0,0.4);" />
+      </td>
+      <td style="border: none; padding: 10px; background: transparent; vertical-align: middle; text-align: left;">
+        <h1 style="border: none; margin: 0; font-size: 2.8em; color: #f0b429; font-family: 'Rajdhani', sans-serif; font-weight: 700; letter-spacing: 2px;">CHITRAM</h1>
+        <p style="margin: 5px 0 0 0; font-size: 1.2em; color: #c0c4d8; font-family: 'Inter', sans-serif;">Family Telugu Movie Hub &middot; NGRK Families</p>
+      </td>
+    </tr>
+  </table>
+
+  <br />
 
 <!-- Badges — shields.io + alexandresanlim/Badges4-README.md-Profile -->
 [![Made with React](https://img.shields.io/badge/React-18-61DAFB?style=for-the-badge&logo=react&logoColor=white)](https://react.dev)
