@@ -71,6 +71,7 @@
     "@capacitor/cli": "^7.6.6",
     "@tailwindcss/vite": "4.1.12",
     "@vitejs/plugin-react": "4.7.0",
+    "puppeteer": "^24.43.1",
     "tailwindcss": "4.1.12",
     "vite": "6.3.5"
   },

@@ -731,10 +731,10 @@ function StarRating({ value, onChange }: { value: number; onChange?: (v: number)
 // ─── Movie Card ───────────────────────────────────────────────────────────────
 
 function MovieCard({
-  movie, isDownloaded, isFavorite, isWatchLater,
+  movie, isDownloaded, isFavorite, isWatchLater, isNew,
   onToggleFavorite, onToggleWatchLater, onClick,
 }: {
-  movie: Movie; isDownloaded: boolean; isFavorite: boolean; isWatchLater: boolean;
+  movie: Movie; isDownloaded: boolean; isFavorite: boolean; isWatchLater: boolean; isNew?: boolean;
   onToggleFavorite: () => void; onToggleWatchLater: () => void; onClick: () => void;
 }) {
   return (
@@ -745,7 +745,10 @@ function MovieCard({
           className="w-full h-full object-cover group-hover:opacity-90 transition-opacity" loading="lazy" />
         <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/5 to-transparent" />
 
-        <div className="absolute top-2 left-2"><QualityBadge quality={movie.quality} /></div>
+        <div className="absolute top-2 left-2 flex gap-1">
+          <QualityBadge quality={movie.quality} />
+          {isNew && <span className="bg-red-500 text-white text-[9px] font-bold px-1.5 py-0.5 rounded shadow-sm shadow-red-500/30 animate-pulse">NEW</span>}
+        </div>
 
         {movie.rating && (
           <div className="absolute top-2 right-2 flex items-center gap-0.5 bg-black/60 backdrop-blur-sm rounded px-1.5 py-0.5">
@@ -816,7 +819,7 @@ function MovieBottomSheet({ movie, isDownloaded, isFavorite, isWatchLater, userR
     requestAnimationFrame(() => { el.style.transform = "translateY(0)"; });
   }, []);
 
-  const handleStream = () => { onDownload(); window.open(movie.videoUrl, "_blank"); };
+
   const handleDownload = () => {
     onDownload();
     const a = document.createElement("a");
@@ -897,29 +900,14 @@ function MovieBottomSheet({ movie, isDownloaded, isFavorite, isWatchLater, userR
             <StarRating value={userRating} onChange={onRate} />
           </div>
 
-          {/* Info banner */}
-          <div className="bg-secondary/50 border border-border rounded-lg p-3 mb-4 text-xs text-muted-foreground flex items-start gap-2">
-            <Film className="w-3.5 h-3.5 mt-0.5 flex-shrink-0 text-primary" />
-            <span>{t.streamNote}</span>
-          </div>
-
-          {/* Stream */}
-          <button
-            onClick={handleStream}
-            className="w-full rounded-xl py-4 flex items-center justify-center gap-2.5 font-['Rajdhani'] font-bold text-lg tracking-wide active:opacity-80 transition-opacity bg-primary text-primary-foreground mb-3"
-          >
-            <Play className="w-5 h-5 fill-current" />
-            {t.streamOnline}
-          </button>
-
           {/* Download */}
           {movie.downloadable !== false && (
             <button
               onClick={handleDownload}
-              className={`w-full rounded-xl py-3.5 flex items-center justify-center gap-2.5 font-['Rajdhani'] font-bold text-base tracking-wide active:opacity-80 transition-opacity border ${
+              className={`w-full rounded-xl py-4 flex items-center justify-center gap-2.5 font-['Rajdhani'] font-bold text-lg tracking-wide active:opacity-80 transition-opacity ${
                 isDownloaded
-                  ? "bg-emerald-600/15 text-emerald-400 border-emerald-500/30"
-                  : "bg-secondary text-foreground border-border"
+                  ? "bg-emerald-600/15 text-emerald-400 border border-emerald-500/30"
+                  : "bg-primary text-primary-foreground"
               }`}
             >
               <Download className="w-5 h-5" />
@@ -1192,10 +1180,13 @@ function HomeScreen({ user, movies, requests, downloadedIds, favoriteIds, watchL
   const [showGenreFilter, setShowGenreFilter] = useState(false);
 
   // New movies since last visit (for notification badge)
-  const lastVisit = Number(localStorage.getItem(LS_LASTVISIT) || Date.now());
+  const [lastVisit] = useState(() => Number(localStorage.getItem(LS_LASTVISIT) || Date.now() - 86400000 * 7));
   const newCount = movies.filter((m) => m.uploadedAt > lastVisit).length;
+  
   useEffect(() => {
-    localStorage.setItem(LS_LASTVISIT, String(Date.now()));
+    // Update lastVisit after 5 seconds so they have time to see the NEW badges
+    const timer = setTimeout(() => localStorage.setItem(LS_LASTVISIT, String(Date.now())), 5000);
+    return () => clearTimeout(timer);
   }, []);
 
   const filtered = movies
@@ -1401,6 +1392,7 @@ function HomeScreen({ user, movies, requests, downloadedIds, favoriteIds, watchL
                       isDownloaded={downloadedIds.includes(movie.id)}
                       isFavorite={favoriteIds.includes(movie.id)}
                       isWatchLater={watchLaterIds.includes(movie.id)}
+                      isNew={movie.uploadedAt > lastVisit}
                       onToggleFavorite={() => onToggleFavorite(movie.id)}
                       onToggleWatchLater={() => onToggleWatchLater(movie.id)}
                       onClick={() => setSelectedMovie(movie)}
@@ -1417,6 +1409,7 @@ function HomeScreen({ user, movies, requests, downloadedIds, favoriteIds, watchL
                 isDownloaded={downloadedIds.includes(movie.id)}
                 isFavorite={favoriteIds.includes(movie.id)}
                 isWatchLater={watchLaterIds.includes(movie.id)}
+                isNew={movie.uploadedAt > lastVisit}
                 onToggleFavorite={() => onToggleFavorite(movie.id)}
                 onToggleWatchLater={() => onToggleWatchLater(movie.id)}
                 onClick={() => setSelectedMovie(movie)}
@@ -1466,36 +1459,97 @@ function AdminPanel({ movies, requests, downloadedIds, favoriteIds, onAddMovie, 
 }) {
   const { t } = useLang();
   const [tab, setTab] = useState<AdminTab>("movies");
-  const [form, setForm] = useState({
-    title: "", teluguTitle: "", actor: "", genre: "" as Genre | "",
-    year: new Date().getFullYear().toString(), poster: "",
-    quality: "HD" as Quality, category: "Family" as Category,
-    videoUrl: "", duration: "", rating: "", downloadable: true, releaseDate: "",
-  });
-  const [posted, setPosted] = useState(false);
 
-  const reset = () => setForm({
-    title: "", teluguTitle: "", actor: "", genre: "",
-    year: new Date().getFullYear().toString(), poster: "",
-    quality: "HD", category: "Family", videoUrl: "", duration: "", rating: "", downloadable: true, releaseDate: "",
+  // Each "slot" is one movie-entry card. Starts with one blank card.
+  const blankSlot = () => ({
+    id: uid(),
+    title: "", teluguTitle: "", actor: "",
+    genre: "" as Genre | "",
+    year: new Date().getFullYear().toString(),
+    poster: "", quality: "HD" as Quality,
+    category: "Family" as Category,
+    videoUrl: "", duration: "",
+    rating: "", downloadable: true,
+    releaseDate: "",
+    posted: false,
   });
 
-  const handleAdd = () => {
-    if (!form.title.trim() || !form.videoUrl.trim()) return;
+  const [slots, setSlots] = useState([blankSlot()]);
+
+  const updateSlot = (slotId: string, patch: Partial<ReturnType<typeof blankSlot>>) =>
+    setSlots(prev => prev.map(s => s.id === slotId ? { ...s, ...patch } : s));
+
+  const handleAdd = (slotId: string) => {
+    const slot = slots.find(s => s.id === slotId);
+    if (!slot || !slot.title.trim() || !slot.videoUrl.trim()) return;
     onAddMovie({
-      id: uid(), title: form.title.trim(),
-      teluguTitle: form.teluguTitle.trim() || undefined,
-      actor: form.actor.trim() || undefined,
-      genre: (form.genre || undefined) as Genre | undefined,
-      year: parseInt(form.year) || new Date().getFullYear(),
-      poster: form.poster.trim() || "https://images.unsplash.com/photo-1526374965328-7f61d4dc18c5?w=400&h=560&fit=crop&auto=format",
-      quality: form.quality, category: form.category,
-      videoUrl: form.videoUrl.trim(), uploadedAt: Date.now(),
-      duration: form.duration.trim() || undefined, rating: form.rating.trim() || undefined,
-      downloadable: form.downloadable, releaseDate: form.releaseDate.trim() || undefined,
+      id: uid(),
+      title: slot.title.trim(),
+      teluguTitle: slot.teluguTitle.trim() || undefined,
+      actor: slot.actor.trim() || undefined,
+      genre: (slot.genre || undefined) as Genre | undefined,
+      year: parseInt(slot.year) || new Date().getFullYear(),
+      poster: slot.poster.trim() || "",
+      quality: slot.quality,
+      category: slot.category,
+      videoUrl: slot.videoUrl.trim(),
+      uploadedAt: Date.now(),
+      duration: slot.duration.trim() || undefined,
+      rating: slot.rating.trim() || undefined,
+      downloadable: slot.downloadable,
+      releaseDate: slot.releaseDate.trim() || undefined,
     });
-    reset(); setPosted(true); setTimeout(() => setPosted(false), 3000);
+    // Mark posted, then after 2s replace with fresh card
+    setSlots(prev => prev.map(s => s.id === slotId ? { ...s, posted: true } : s));
+    setTimeout(() => {
+      setSlots(prev => [
+        ...prev.filter(s => s.id !== slotId),
+        blankSlot(),
+      ]);
+    }, 1800);
   };
+
+  const removeSlot = (slotId: string) => {
+    setSlots(prev => prev.length > 1 ? prev.filter(s => s.id !== slotId) : [blankSlot()]);
+  };
+
+  const handleImageUpload = (slotId: string, e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        const ctx = canvas.getContext("2d");
+        const MAX_WIDTH = 400;
+        const scaleSize = MAX_WIDTH / img.width;
+        canvas.width = MAX_WIDTH;
+        canvas.height = img.height * scaleSize;
+        ctx?.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const dataUrl = canvas.toDataURL("image/webp", 0.7);
+        updateSlot(slotId, { poster: dataUrl });
+      };
+      img.src = event.target?.result as string;
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleTranslateTelugu = async (slotId: string, text: string) => {
+    if (!text.trim()) return;
+    try {
+      const res = await fetch(`https://inputtools.google.com/request?text=${encodeURIComponent(text)}&itc=te-t-i0-und&num=1`);
+      const data = await res.json();
+      if (data[0] === "SUCCESS") {
+        const translated = data[1][0][1][0];
+        updateSlot(slotId, { teluguTitle: translated });
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  };
+
 
   const pendingRequests = requests.filter((r) => r.status === "pending");
   const thisWeek = movies.filter((m) => Date.now() - m.uploadedAt < 7 * 86400000).length;
@@ -1551,123 +1605,171 @@ function AdminPanel({ movies, requests, downloadedIds, favoriteIds, onAddMovie, 
 
         {/* ── Post Movie ── */}
         {tab === "add" && (
-          <div className="bg-card border border-border rounded-xl p-4">
-            <h3 className="font-['Rajdhani'] font-bold text-base text-foreground mb-4 flex items-center gap-2">
-              <Plus className="w-4 h-4 text-primary" /> {t.postNewMovie}
-            </h3>
-            {posted && (
-              <div className="bg-emerald-500/10 border border-emerald-500/25 rounded-lg p-3 mb-4 flex items-center gap-2 text-emerald-400 text-sm font-medium">
-                <Check className="w-4 h-4 flex-shrink-0" />{t.moviePosted}
-              </div>
-            )}
-            <div className="space-y-3">
-              {/* Title */}
-              <div>
-                <label className="text-xs text-muted-foreground uppercase tracking-wider block mb-1.5">{t.titleLabel} *</label>
-                <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })}
-                  placeholder={t.titlePlaceholder}
-                  className="w-full bg-secondary border border-border rounded-lg px-3 py-2.5 text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary" />
-              </div>
-              <div>
-                <label className="text-xs text-muted-foreground uppercase tracking-wider block mb-1.5">{t.teluguTitleLabel}</label>
-                <input value={form.teluguTitle} onChange={(e) => setForm({ ...form, teluguTitle: e.target.value })}
-                  placeholder={t.teluguTitlePlaceholder}
-                  className="w-full bg-secondary border border-border rounded-lg px-3 py-2.5 text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary" />
-              </div>
-              {/* Actor */}
-              <div>
-                <label className="text-xs text-muted-foreground uppercase tracking-wider block mb-1.5">{t.actorLabel}</label>
-                <input value={form.actor} onChange={(e) => setForm({ ...form, actor: e.target.value })}
-                  placeholder={t.actorPlaceholder}
-                  className="w-full bg-secondary border border-border rounded-lg px-3 py-2.5 text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary" />
-              </div>
-              {/* Genre */}
-              <div>
-                <label className="text-xs text-muted-foreground uppercase tracking-wider block mb-1.5">{t.genreLabel}</label>
-                <div className="flex flex-wrap gap-1.5">
-                  {GENRES.map((g) => (
-                    <button key={g} onClick={() => setForm({ ...form, genre: form.genre === g ? "" : g })}
-                      className={`text-xs font-semibold px-2.5 py-1 rounded-full border transition-all ${
-                        form.genre === g ? "bg-primary/20 text-primary border-primary/30" : "bg-secondary text-muted-foreground border-border"
-                      }`}>{g}
+          <div className="space-y-4">
+            {slots.map((slot, idx) => (
+              <div key={slot.id} className="bg-card border border-border rounded-2xl overflow-hidden">
+
+                {/* Card header */}
+                <div className="flex items-center justify-between px-4 py-3 border-b border-border/50">
+                  <div className="flex items-center gap-2">
+                    <div className="w-7 h-7 rounded-full bg-primary/15 flex items-center justify-center">
+                      <Plus className="w-3.5 h-3.5 text-primary" />
+                    </div>
+                    <span className="font-['Rajdhani'] font-bold text-sm text-foreground">
+                      {slot.posted ? "Posted ✓" : `Movie ${idx + 1}`}
+                    </span>
+                  </div>
+                  {!slot.posted && slots.length > 1 && (
+                    <button onClick={() => removeSlot(slot.id)}
+                      className="w-6 h-6 flex items-center justify-center rounded-full text-muted-foreground hover:text-red-400 hover:bg-red-400/10 transition-colors">
+                      <X className="w-3.5 h-3.5" />
                     </button>
-                  ))}
+                  )}
                 </div>
-              </div>
-              {/* Video link */}
-              <div>
-                <label className="text-xs text-muted-foreground uppercase tracking-wider block mb-1.5">{t.downloadLink}</label>
-                <input value={form.videoUrl} onChange={(e) => setForm({ ...form, videoUrl: e.target.value })}
-                  placeholder={t.downloadLinkPlaceholder}
-                  className="w-full bg-secondary border border-primary/30 rounded-lg px-3 py-2.5 text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary" />
-                <p className="text-muted-foreground text-[10px] mt-1">{t.downloadLinkNote}</p>
-              </div>
-              {/* Poster */}
-              <div>
-                <label className="text-xs text-muted-foreground uppercase tracking-wider block mb-1.5">{t.posterUrl}</label>
-                <input value={form.poster} onChange={(e) => setForm({ ...form, poster: e.target.value })}
-                  placeholder={t.posterPlaceholder}
-                  className="w-full bg-secondary border border-border rounded-lg px-3 py-2.5 text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary" />
-              </div>
-              {/* Year + Duration */}
-              <div className="grid grid-cols-2 gap-2">
-                <div>
-                  <label className="text-xs text-muted-foreground uppercase tracking-wider block mb-1.5">Release Date</label>
-                  <input type="date" value={form.releaseDate} onChange={(e) => setForm({ ...form, releaseDate: e.target.value })}
-                    className="w-full bg-secondary border border-border rounded-lg px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary" />
-                </div>
-                <div>
-                  <label className="text-xs text-muted-foreground uppercase tracking-wider block mb-1.5">{t.year}</label>
-                  <input value={form.year} onChange={(e) => setForm({ ...form, year: e.target.value })}
-                    placeholder="2024"
-                    className="w-full bg-secondary border border-border rounded-lg px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary" />
-                </div>
-              </div>
-              <div className="flex items-center gap-3 mt-2 mb-2 bg-secondary/50 p-3 rounded-lg border border-border">
-                <input type="checkbox" id="downloadable" checked={form.downloadable} onChange={(e) => setForm({ ...form, downloadable: e.target.checked })}
-                  className="w-4 h-4 rounded bg-background border-border text-primary focus:ring-primary focus:ring-offset-background" />
-                <label htmlFor="downloadable" className="text-sm text-foreground font-medium flex-1">Enable Download Toggle Share</label>
-              </div>
-              {/* Quality */}
-              <div>
-                <label className="text-xs text-muted-foreground uppercase tracking-wider block mb-1.5">{t.quality} *</label>
-                <div className="flex gap-2">
-                  {(["HD", "DVD"] as Quality[]).map((q) => (
-                    <button key={q} onClick={() => setForm({ ...form, quality: q })}
-                      className={`flex-1 py-2.5 rounded-lg text-sm font-bold transition-all ${
-                        form.quality === q
-                          ? q === "HD" ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40"
-                            : "bg-blue-500/20 text-blue-400 border border-blue-500/40"
-                          : "bg-secondary text-muted-foreground border border-transparent"
-                      }`}>{q}
+
+                {/* Success state */}
+                {slot.posted ? (
+                  <div className="flex items-center gap-3 px-4 py-6">
+                    <div className="w-10 h-10 rounded-full bg-emerald-500/15 flex items-center justify-center">
+                      <Check className="w-5 h-5 text-emerald-400" />
+                    </div>
+                    <div>
+                      <p className="text-emerald-400 font-semibold text-sm">{t.moviePosted}</p>
+                      <p className="text-muted-foreground text-xs mt-0.5">New card loading...</p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="p-4 space-y-3">
+
+                    {/* ① Movie Title */}
+                    <div>
+                      <div className="flex justify-between items-end mb-1">
+                        <label className="text-[10px] text-muted-foreground uppercase tracking-widest block">Movie Title *</label>
+                        {slot.teluguTitle && <span className="text-[10px] text-amber-500 font-semibold">{slot.teluguTitle}</span>}
+                      </div>
+                      <input
+                        value={slot.title}
+                        onChange={e => updateSlot(slot.id, { title: e.target.value })}
+                        onBlur={e => handleTranslateTelugu(slot.id, e.target.value)}
+                        placeholder="e.g. Pushpa 2: The Rule"
+                        className="w-full bg-secondary border border-border rounded-lg px-3 py-2.5 text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary"
+                      />
+                    </div>
+
+                    {/* ② Poster Image */}
+                    <div>
+                      <label className="text-[10px] text-muted-foreground uppercase tracking-widest block mb-1">🖼 Upload Poster Image *</label>
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={e => handleImageUpload(slot.id, e)}
+                        className="w-full bg-secondary border border-border rounded-lg px-3 py-2 text-sm text-foreground file:mr-3 file:py-1 file:px-3 file:rounded-full file:border-0 file:text-xs file:font-semibold file:bg-primary/20 file:text-primary hover:file:bg-primary/30 focus:outline-none focus:border-primary"
+                      />
+                      {slot.poster && (
+                        <div className="mt-2 relative inline-block">
+                          <img src={slot.poster} alt="preview"
+                            className="w-16 h-24 object-cover rounded-lg border border-border shadow-md"
+                          />
+                          <button onClick={() => updateSlot(slot.id, { poster: "" })} className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-0.5 shadow-md">
+                            <X className="w-3 h-3" />
+                          </button>
+                        </div>
+                      )}
+                    </div>
+
+                    {/* ③ Download / Stream Link */}
+                    <div>
+                      <label className="text-[10px] text-muted-foreground uppercase tracking-widest block mb-1">⬇ Download / Stream Link *</label>
+                      <input
+                        value={slot.videoUrl}
+                        onChange={e => updateSlot(slot.id, { videoUrl: e.target.value })}
+                        placeholder="Google Drive / OneDrive / direct link"
+                        className="w-full bg-secondary border border-primary/30 rounded-lg px-3 py-2.5 text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary"
+                      />
+                    </div>
+
+                    {/* ④ Cast / Actor */}
+                    <div>
+                      <label className="text-[10px] text-muted-foreground uppercase tracking-widest block mb-1">🎬 Cast (Lead Actor / Actress)</label>
+                      <input
+                        value={slot.actor}
+                        onChange={e => updateSlot(slot.id, { actor: e.target.value })}
+                        placeholder="e.g. Allu Arjun, Rashmika..."
+                        className="w-full bg-secondary border border-border rounded-lg px-3 py-2.5 text-sm text-foreground placeholder-muted-foreground focus:outline-none focus:border-primary"
+                      />
+                    </div>
+
+                    {/* ⑤ Release Date */}
+                    <div>
+                      <label className="text-[10px] text-muted-foreground uppercase tracking-widest block mb-1">📅 Release Date</label>
+                      <input
+                        type="date"
+                        value={slot.releaseDate}
+                        onChange={e => updateSlot(slot.id, { releaseDate: e.target.value })}
+                        className="w-full bg-secondary border border-border rounded-lg px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary"
+                      />
+                    </div>
+
+                    {/* Quality + Category row */}
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <label className="text-[10px] text-muted-foreground uppercase tracking-widest block mb-1">Quality</label>
+                        <div className="flex gap-1">
+                          {(["HD", "DVD"] as Quality[]).map(q => (
+                            <button key={q} onClick={() => updateSlot(slot.id, { quality: q })}
+                              className={`flex-1 py-2 rounded-lg text-xs font-bold transition-all ${
+                                slot.quality === q
+                                  ? q === "HD" ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/40"
+                                    : "bg-blue-500/20 text-blue-400 border border-blue-500/40"
+                                  : "bg-secondary text-muted-foreground border border-border"
+                              }`}>{q}</button>
+                          ))}
+                        </div>
+                      </div>
+                      <div>
+                        <label className="text-[10px] text-muted-foreground uppercase tracking-widest block mb-1">Section</label>
+                        <div className="flex gap-1">
+                          {(["Family", "Kids"] as Category[]).map(c => (
+                            <button key={c} onClick={() => updateSlot(slot.id, { category: c })}
+                              className={`flex-1 py-2 rounded-lg text-xs font-semibold transition-all ${
+                                slot.category === c
+                                  ? c === "Family" ? "bg-amber-500/20 text-amber-400 border border-amber-500/40"
+                                    : "bg-purple-500/20 text-purple-400 border border-purple-500/40"
+                                  : "bg-secondary text-muted-foreground border border-border"
+                              }`}>{c === "Family" ? "👨‍👩‍👧 Family" : "🧒 Kids"}</button>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Post button */}
+                    <button
+                      onClick={() => handleAdd(slot.id)}
+                      disabled={!slot.title.trim() || !slot.videoUrl.trim()}
+                      className="w-full bg-primary text-primary-foreground rounded-xl py-3.5 font-['Rajdhani'] font-bold text-base tracking-wide disabled:opacity-40 active:opacity-80 transition-opacity flex items-center justify-center gap-2 mt-1"
+                    >
+                      <Plus className="w-4 h-4" /> Post Movie to App
                     </button>
-                  ))}
-                </div>
+
+                  </div>
+                )}
               </div>
-              {/* Category */}
-              <div>
-                <label className="text-xs text-muted-foreground uppercase tracking-wider block mb-1.5">{t.section} *</label>
-                <div className="flex gap-2">
-                  {(["Family", "Kids"] as Category[]).map((c) => (
-                    <button key={c} onClick={() => setForm({ ...form, category: c })}
-                      className={`flex-1 py-2.5 rounded-lg text-sm font-semibold transition-all ${
-                        form.category === c
-                          ? c === "Family" ? "bg-amber-500/20 text-amber-400 border border-amber-500/40"
-                            : "bg-purple-500/20 text-purple-400 border border-purple-500/40"
-                          : "bg-secondary text-muted-foreground border border-transparent"
-                      }`}>
-                      {c === "Family" ? `👨‍👩‍👧 ${t.family}` : `🧒 ${t.kids}`}
-                    </button>
-                  ))}
-                </div>
-              </div>
-              <button onClick={handleAdd} disabled={!form.title.trim() || !form.videoUrl.trim()}
-                className="w-full bg-primary text-primary-foreground rounded-xl py-3.5 font-['Rajdhani'] font-bold text-lg tracking-wide disabled:opacity-40 hover:opacity-90 active:opacity-80 transition-opacity mt-1">
-                {t.postMovieBtn}
+            ))}
+
+            {/* Add another movie button */}
+            {!slots.some(s => s.posted) && (
+              <button
+                onClick={() => setSlots(prev => [...prev, blankSlot()])}
+                className="w-full border-2 border-dashed border-border rounded-2xl py-4 flex items-center justify-center gap-2 text-muted-foreground hover:border-primary/40 hover:text-primary transition-colors"
+              >
+                <Plus className="w-4 h-4" />
+                <span className="text-sm font-semibold">Add Another Movie</span>
               </button>
-            </div>
+            )}
           </div>
         )}
+
+
 
         {/* ── Library ── */}
         {tab === "movies" && (
