@@ -84,7 +84,7 @@
 ```
 CHITRAM
 │
-├── 🎬 Splash Screen          → Animated spinning "C" logo (2.4s)
+├── 🎬 Splash Screen          → Netflix-style NEELAM presents CHITRAM intro with peacock-blue lasers & audio sting
 ├── 🔐 Login                  → Family Login chip / Admin Password (admin password: chitram2024)
 │
 ├── 📱 5-Tab Layout           → Bottom Navigation (Instagram-style with active indicators & badges)
@@ -141,9 +141,9 @@ npm run build
 ## 🗺 Roadmap
 
 - [ ] Push notifications (Firebase Cloud Messaging)
-- [ ] True APK build via Capacitor
-- [ ] Family chat / comments on movies
-- [ ] Continue Watching with progress tracking
+- [x] True APK build via Capacitor
+- [x] Family chat & Real-time messages
+- [x] Continue Watching with progress tracking
 - [ ] Hindi dubbed movies section
 - [ ] Offline download with service worker
 
