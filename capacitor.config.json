@@ -2,8 +2,22 @@
   "appId": "com.ngrk.chitram",
   "appName": "Chitram",
   "webDir": "dist",
+  "backgroundColor": "#07091a",
+  "ios": {
+    "contentInset": "always"
+  },
+  "android": {
+    "backgroundColor": "#07091a"
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 0,
+      "backgroundColor": "#07091a",
+      "androidSplashResourceName": "splash",
+      "androidScaleType": "CENTER_CROP"
+    }
+  },
   "server": {
-    "url": "https://chitrama.netlify.app/",
     "cleartext": true
   }
 }
