@@ -3,7 +3,7 @@
   "appName": "Chitram",
   "webDir": "dist",
   "server": {
-    "url": "https://chitram-family-app.netlify.app",
+    "url": "https://chitrama.netlify.app/",
     "cleartext": true
   }
 }
