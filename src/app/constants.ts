@@ -118,6 +118,28 @@ export function formatTime(seconds: number): string {
   return `${m}:${s.toString().padStart(2, "0")}`;
 }
 
+export function getDirectVideoUrl(url: string): string {
+  if (!url) return "";
+  
+  // Google Drive share link translation
+  const driveMatch = url.match(/\/file\/d\/([a-zA-Z0-9_-]+)/) || url.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+  if (driveMatch) {
+    return `https://docs.google.com/uc?export=download&id=${driveMatch[1]}`;
+  }
+  
+  // Dropbox translation
+  if (url.includes("dropbox.com")) {
+    return url.replace("www.dropbox.com", "dl.dropboxusercontent.com").replace("?dl=0", "").replace("&dl=0", "");
+  }
+  
+  // OneDrive translation
+  if (url.includes("onedrive.live.com")) {
+    return url.replace("redir?", "download?").replace("embed?", "download?");
+  }
+  
+  return url;
+}
+
 // ─── Language System ──────────────────────────────────────────────────────────
 
 export const STRINGS: Record<Lang, Strings> = {

@@ -19,7 +19,7 @@ import {
   ADMIN_PASSWORD, APP_VERSION, STRINGS, GENRES, NGRK_FAMILIES, NGRK_FIRST_NAMES,
   NGRK_SURNAMES, isNGRKMember, FAMILY_COLOR, REEL_FILTERS, REEL_TEMPLATES,
   LS_DOWNLOADS, LS_FAVORITES, LS_WATCHLATER, LS_RATINGS, LS_USER, LS_LANG,
-  LS_LASTVISIT, timeAgo, dayLabel, uid, formatTime,
+  LS_LASTVISIT, timeAgo, dayLabel, uid, formatTime, getDirectVideoUrl,
 } from "./constants";
 import { LangContext, useLang, useLocalStorage, usePlaybackProgress, useChat, useReels, useAppUpdate } from "./hooks";
 import type { Lang } from "./types";
@@ -1593,7 +1593,7 @@ export default function App() {
       {/* Video Player Overlay */}
       {watchingMovie && (
         <VideoPlayer
-          videoUrl={watchingMovie.videoUrl}
+          videoUrl={getDirectVideoUrl(watchingMovie.videoUrl)}
           movieTitle={watchingMovie.title}
           poster={watchingMovie.poster}
           savedProgress={playback.getProgress(watchingMovie.id)}
