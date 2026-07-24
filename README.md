@@ -57,20 +57,23 @@
 | Feature | Status | Description |
 |---|---|---|
 | 🔐 Family Login | ✅ Live | Tap your name — no password, no friction |
-| 🎬 HD / DVD Sections | ✅ Live | Two quality tiers, each with Family & Kids sub-sections |
+| 🎥 In-App Video Player | ✅ Live | Custom HTML5 player, double-tap seek, vertical swipe (volume/brightness), aspect switcher (fit/stretch/crop) |
+| 💬 Real-Time Chat | ✅ Live | Chat with family using branch colors (Neelam, Gangisetty, Ramisetty, Kola), reply, emojis, image sharing |
+| 🎬 60s Reels | ✅ Live | vertical swipe reels, uploader, templates, filters (vintage, warm, etc.), heart reactions |
+| 🔄 Auto-Update | ✅ Live | launch version check, update prompt banner for web refresh & direct APK updates |
+| 🍿 HD / DVD Sections | ✅ Live | Two quality tiers, each with Family & Kids sub-sections |
 | 📅 Timeline Feed | ✅ Live | ALL tab groups movies by Today / Yesterday / X days ago |
 | ❤️ Favourites | ✅ Live | Heart any movie — saved to your device |
 | 🔖 Watch Later | ✅ Live | Bookmark movies to watch later |
 | ⭐ Star Ratings | ✅ Live | Rate any movie 1–5 stars |
 | ⬇ Direct Download | ✅ Live | Opens admin's link directly — no ads |
-| ▶ Stream Online | ✅ Live | Opens in mobile video player |
 | 🔍 Smart Search | ✅ Live | Search by title, actor, genre |
 | 🎭 Genre Filters | ✅ Live | Action, Drama, Comedy, Kids, Cartoon + more |
 | 🔔 New Movie Bell | ✅ Live | Badge shows count of movies added since last visit |
 | 🌐 Telugu / English | ✅ Live | Full language toggle — all text switches |
 | 📊 Admin Analytics | ✅ Live | Bar + pie charts, stats, genre breakdown |
 | 🎞 Movie Requests | ✅ Live | Family submits request → admin sees it instantly |
-| 🔑 Admin Panel | ✅ Live | Post movies, manage library, fulfill requests |
+| 🔑 Admin Panel | ✅ Live | Post movies, manage library, fulfill requests, app update config |
 
 </div>
 
@@ -82,28 +85,16 @@
 CHITRAM
 │
 ├── 🎬 Splash Screen          → Animated spinning "C" logo (2.4s)
-├── 🔐 Login
-│   ├── Family Login          → Tap name chip or type → NGRK surname check
-│   └── Admin Login           → Password protected
+├── 🔐 Login                  → Family Login chip / Admin Password (admin password: chitram2024)
 │
-├── 🏠 Home Screen
-│   ├── Tab: ALL              → Timeline (Today / Yesterday / X days ago)
-│   ├── Tab: HD → Family/Kids
-│   ├── Tab: DVD → Family/Kids
-│   ├── Tab: Downloads        → Movies you've opened
-│   ├── Tab: ❤️ Favourites
-│   ├── Tab: 🔖 Watch Later
-│   ├── Genre Filter Strip    → 9 genres
-│   └── 📩 Request Movie FAB
+├── 📱 5-Tab Layout           → Bottom Navigation (Instagram-style with active indicators & badges)
+│   ├── Tab 1: Home           → HD/DVD sections, Search, Genre Filters, Continue Watching strip
+│   ├── Tab 2: Reels          → Vertical swipe short videos with uploader, template/filters
+│   ├── Tab 3: Chat           → Real-time family group chat using Supabase Realtime
+│   ├── Tab 4: Downloads      → List of downloaded / watch-history files
+│   ├── Tab 5: Profile        → Stats, personal language toggle, active logout
 │
-├── 🎞 Movie Card             → Poster · Quality badge · Heart · Bookmark
-├── 📋 Movie Bottom Sheet     → Details · Stream · Download · Rate
-│
-└── ⚙️ Admin Panel
-    ├── Post Movie            → Title · Telugu title · Actor · Genre · Link
-    ├── Library               → All posted movies with delete
-    ├── Requests              → Family requests with "Mark Done"
-    └── Analytics             → Bar chart · Pie charts · Stat cards
+└── ⚙️ Admin Panel            → Manage library, fulfill requests, set app version & APK download link
 ```
 
 ---
@@ -113,30 +104,12 @@ CHITRAM
 | Layer | Technology | Source |
 |---|---|---|
 | **Frontend** | React 18 + TypeScript | — |
+| **Backend** | Supabase (Database + Realtime) | [supabase.com](https://supabase.com) |
 | **Styling** | Tailwind CSS v4 | — |
-| **Build** | Vite 5 | — |
+| **Build** | Vite 6 | — |
 | **Animation** | Motion (Framer Motion fork) | [github.com/motiondivision/motion](https://github.com/motiondivision/motion) |
-| **Notifications** | Sonner | [github.com/emilkowalski/sonner](https://github.com/emilkowalski/sonner) |
-| **Charts** | Recharts | [github.com/recharts/recharts](https://github.com/recharts/recharts) |
 | **Icons** | Lucide React | [github.com/lucide-icons/lucide](https://github.com/lucide-icons/lucide) |
 | **Date Utils** | date-fns | [github.com/date-fns/date-fns](https://github.com/date-fns/date-fns) |
-| **UI Primitives** | Radix UI | [github.com/radix-ui/primitives](https://github.com/radix-ui/primitives) |
-| **Class Merging** | tailwind-merge | [github.com/dcastil/tailwind-merge](https://github.com/dcastil/tailwind-merge) |
-
----
-
-## 🎨 Design System
-
-| Token | Value | Usage |
-|---|---|---|
-| Background | `#07091a` | Deep navy — cinema dark |
-| Card | `#0d1230` | Slightly lighter navy |
-| Primary | `#f0b429` | Gold/amber — matches logo |
-| Secondary | `#141b3d` | Surface panels |
-| Muted | `#6b7194` | Subtitles, labels |
-| Border | `rgba(120,140,255,0.12)` | Subtle blue-tinted hairlines |
-
-**Fonts:** `Rajdhani` (display, headings) + `Inter` (body)
 
 ---
 
@@ -145,74 +118,28 @@ CHITRAM
 ```bash
 # Clone the project
 git clone https://github.com/AkshitNeelam/chitram.git
-cd chitram
-
-# Install dependencies (pnpm)
-pnpm install
-
+# Install dependencies
+npm install
 # Run dev server
-pnpm dev
-```
-
-**Admin credentials:**
-- Password: `chitram2024`
-
-**Family login:** Type any name from Neelam, Gangisetty, Ramisetty, or Kola families.
-
----
-
-## 📱 Install as PWA on Android
-
-1. Open the app URL in Chrome on your Android phone
-2. Tap the **⋮ menu** (top right)
-3. Tap **"Add to Home Screen"**
-4. The app installs like a native APK — icon on home screen, full-screen, no browser UI
-
-> For a true `.apk` file, wrap with **Capacitor** (`npm i @capacitor/core @capacitor/android`)
-
----
-
-## ⚙️ Admin Workflow
-
-```
-1. Log in with password: chitram2024
-2. Go to "Post Movie" tab
-3. Fill in:
-   • Movie Title (English + Telugu)
-   • Lead Actor
-   • Genre
-   • Download / Stream Link  ← paste Google Drive or direct link
-   • Poster URL
-   • Quality: HD or DVD
-   • Section: Family or Kids
-4. Tap "Post Movie to App"
-   → Movie appears instantly for all family members
+npm run dev
+# Build production bundle
+npm run build
 ```
 
 ---
 
-## 📊 Data Storage
+## 🔌 Database Setup (Supabase)
 
-All data is stored in **localStorage** on each device:
-
-| Key | What it stores |
-|---|---|
-| `chitram_movies` | All posted movies |
-| `chitram_reqs` | Movie requests |
-| `chitram_user` | Logged-in user (persisted across sessions) |
-| `chitram_dl` | Downloaded movie IDs |
-| `chitram_fav` | Favourite movie IDs |
-| `chitram_later` | Watch Later IDs |
-| `chitram_ratings` | Star ratings per movie |
-| `chitram_lang` | Language preference (en/te) |
-
-> **Note:** For real-time sync across all family devices, wire to **Firebase Firestore** or **Supabase** — the data model is already compatible.
+1. Create a project at [supabase.com](https://supabase.com).
+2. Go to the SQL Editor and execute the script:
+   - [supabase_migration_v2.sql](file:///home/vnx_7/Desktop/Game/Chitram%20Family%20Movie%20App/supabase_migration_v2.sql)
+3. Set your environment variables in `.env` or `src/lib/supabase.ts`.
+4. Enable **Realtime** on `chat_messages` and `reels` tables inside your Supabase settings.
 
 ---
 
 ## 🗺 Roadmap
 
-- [ ] Firebase / Supabase backend for real-time sync
 - [ ] Push notifications (Firebase Cloud Messaging)
 - [ ] True APK build via Capacitor
 - [ ] Family chat / comments on movies

@@ -1,5 +1,9 @@
 {
   "appId": "com.ngrk.chitram",
   "appName": "Chitram",
-  "webDir": "dist"
+  "webDir": "dist",
+  "server": {
+    "url": "https://chitram-family-app.netlify.app",
+    "cleartext": true
+  }
 }

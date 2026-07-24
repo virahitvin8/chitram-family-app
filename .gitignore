@@ -9,4 +9,7 @@ android/local.properties
 .env
 .env.local
 vscjava*.vsix
-
+SHUATSPHERE/
+.agents/
+.gitkeep
+*.log
