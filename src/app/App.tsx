@@ -33,6 +33,7 @@ import ReelUploader from "./components/ReelUploader";
 import BottomNav from "./components/BottomNav";
 import UpdateBanner from "./components/UpdateBanner";
 import MovieRulzGrabber from "./components/MovieRulzGrabber";
+import SplashScreen from "./components/SplashScreen";
 
 // ─── Language Toggle ──────────────────────────────────────────────────────────
 
@@ -384,60 +385,6 @@ function RequestModal({ user, onSubmit, onClose }: {
           </>
         )}
       </div>
-    </div>
-  );
-}
-
-// ─── Splash Screen (Inspired by SHUATSPHERE) ─────────────────────────────────
-
-function SplashScreen({ onFinish }: { onFinish: () => void }) {
-  useEffect(() => {
-    const timer = setTimeout(onFinish, 2800);
-    return () => clearTimeout(timer);
-  }, [onFinish]);
-
-  return (
-    <div className="fixed inset-0 z-[10000] bg-[#07091a] flex flex-col items-center justify-center overflow-hidden">
-      {/* Particle background */}
-      <div className="absolute inset-0 pointer-events-none">
-        {Array.from({ length: 20 }).map((_, i) => (
-          <div
-            key={i}
-            className="absolute w-1 h-1 bg-primary/40 rounded-full"
-            style={{
-              left: `${Math.random() * 100}%`,
-              top: `${Math.random() * 100}%`,
-              animation: `float ${2 + Math.random() * 3}s ease-in-out infinite ${Math.random() * 2}s`,
-            }}
-          />
-        ))}
-      </div>
-
-      {/* Logo */}
-      <div className="relative z-10 mb-6">
-        <div className="relative">
-          <ChitramLogo size={120} spin />
-          <div className="absolute inset-0 rounded-full blur-2xl bg-primary/20 -z-10" style={{ animation: "pulse 2s ease-in-out infinite" }} />
-        </div>
-      </div>
-
-      {/* Title */}
-      <h1
-        className="font-['Rajdhani'] font-bold text-5xl text-foreground tracking-[0.2em] mb-2 z-10"
-        style={{ textShadow: "0 0 30px rgba(240,180,41,0.5), 0 2px 8px rgba(0,0,0,0.8)" }}
-      >
-        CHITRAM
-      </h1>
-      <p className="text-primary/60 text-xs tracking-[0.3em] font-['Rajdhani'] font-bold uppercase z-10">
-        Family · Movies · Connect
-      </p>
-
-      <style>{`
-        @keyframes float {
-          0%, 100% { opacity: 0; transform: translateY(0); }
-          50% { opacity: 0.6; transform: translateY(-20px); }
-        }
-      `}</style>
     </div>
   );
 }
