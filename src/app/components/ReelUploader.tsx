@@ -2,6 +2,7 @@ import { useState, useRef, useCallback } from "react";
 import { Upload, X, Check, Music2, Type, Loader2, Play } from "lucide-react";
 import { useLang } from "../hooks";
 import { uid, REEL_FILTERS, REEL_TEMPLATES } from "../constants";
+import { supabase } from "../../lib/supabase";
 import type { Reel, User } from "../types";
 
 interface ReelUploaderProps {
@@ -19,6 +20,7 @@ export default function ReelUploader({ user, onUpload, onClose }: ReelUploaderPr
   const [selectedFilter, setSelectedFilter] = useState("none");
   const [selectedTemplate, setSelectedTemplate] = useState("none");
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState("");
   const [step, setStep] = useState<"select" | "edit" | "posting">("select");
   const videoRef = useRef<HTMLVideoElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -27,13 +29,11 @@ export default function ReelUploader({ user, onUpload, onClose }: ReelUploaderPr
     const file = e.target.files?.[0];
     if (!file) return;
 
-    // Check file size (50MB max)
     if (file.size > 50 * 1024 * 1024) {
       alert("Video must be under 50MB");
       return;
     }
 
-    // Check duration
     const url = URL.createObjectURL(file);
     const tempVideo = document.createElement("video");
     tempVideo.preload = "metadata";
@@ -54,41 +54,89 @@ export default function ReelUploader({ user, onUpload, onClose }: ReelUploaderPr
     if (!videoFile || !videoPreview) return;
     setStep("posting");
     setUploading(true);
+    setUploadProgress("Uploading video to storage...");
 
     try {
-      // For now, convert to base64 data URL (in production, upload to Supabase Storage)
-      const reader = new FileReader();
-      const dataUrl = await new Promise<string>((resolve) => {
-        reader.onload = (e) => resolve(e.target?.result as string);
-        reader.readAsDataURL(videoFile);
-      });
+      // 1. Generate unique file paths
+      const fileExt = videoFile.name.split(".").pop();
+      const uniqueId = uid();
+      const videoPath = `reels/${uniqueId}.${fileExt}`;
+      const thumbPath = `thumbnails/${uniqueId}.webp`;
 
-      // Generate thumbnail from first frame
+      // 2. Upload video file to Supabase Storage
+      const { error: videoError } = await supabase.storage
+        .from("reels")
+        .upload(videoPath, videoFile, {
+          cacheControl: "3600",
+          upsert: false,
+        });
+
+      if (videoError) {
+        console.error("Storage upload failed:", videoError);
+        alert("Upload failed. Make sure you have created a public storage bucket named 'reels' inside your Supabase dashboard.");
+        setStep("edit");
+        setUploading(false);
+        return;
+      }
+
+      // Get public URL for video
+      const { data: { publicUrl: videoUrl } } = supabase.storage
+        .from("reels")
+        .getPublicUrl(videoPath);
+
+      setUploadProgress("Generating thumbnail...");
+
+      // 3. Generate and upload thumbnail
       let thumbnailUrl: string | null = null;
       try {
         const video = document.createElement("video");
         video.preload = "metadata";
-        video.src = dataUrl;
-        await new Promise<void>((resolve) => {
+        video.src = videoPreview;
+        
+        await new Promise<void>((resolve, reject) => {
           video.onloadeddata = () => {
             video.currentTime = 0.5;
-            video.onseeked = () => {
-              const canvas = document.createElement("canvas");
-              canvas.width = 360;
-              canvas.height = 640;
-              const ctx = canvas.getContext("2d");
-              ctx?.drawImage(video, 0, 0, canvas.width, canvas.height);
-              thumbnailUrl = canvas.toDataURL("image/webp", 0.6);
-              resolve();
+            video.onseeked = async () => {
+              try {
+                const canvas = document.createElement("canvas");
+                canvas.width = 360;
+                canvas.height = 640;
+                const ctx = canvas.getContext("2d");
+                ctx?.drawImage(video, 0, 0, canvas.width, canvas.height);
+                
+                canvas.toBlob(async (blob) => {
+                  if (blob) {
+                    const { error: thumbError } = await supabase.storage
+                      .from("reels")
+                      .upload(thumbPath, blob, { contentType: "image/webp" });
+                    
+                    if (!thumbError) {
+                      const { data: { publicUrl: thumbUrl } } = supabase.storage
+                        .from("reels")
+                        .getPublicUrl(thumbPath);
+                      thumbnailUrl = thumbUrl;
+                    }
+                  }
+                  resolve();
+                }, "image/webp", 0.6);
+              } catch (e) {
+                resolve();
+              }
             };
           };
+          video.onerror = () => resolve();
         });
-      } catch {}
+      } catch (e) {
+        console.warn("Thumbnail generation failed, falling back", e);
+      }
 
+      setUploadProgress("Saving database entry...");
+
+      // 4. Create Reel DB object
       const reel: Reel = {
-        id: uid(),
+        id: uniqueId,
         creator_name: user.name,
-        video_url: dataUrl,
+        video_url: videoUrl,
         thumbnail_url: thumbnailUrl,
         caption: caption.trim() || null,
         song_name: songName.trim() || null,
@@ -101,7 +149,9 @@ export default function ReelUploader({ user, onUpload, onClose }: ReelUploaderPr
 
       onUpload(reel);
     } catch (err) {
-      console.error("Upload failed:", err);
+      console.error("Upload process failed:", err);
+      alert("Something went wrong during upload. Please try again.");
+      setStep("edit");
     }
 
     setUploading(false);
@@ -111,7 +161,7 @@ export default function ReelUploader({ user, onUpload, onClose }: ReelUploaderPr
     <div className="fixed inset-0 z-[80] bg-background flex flex-col">
       {/* Header */}
       <div className="flex items-center justify-between px-4 py-3 border-b border-border">
-        <button onClick={onClose} className="w-10 h-10 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-lg">
+        <button onClick={onClose} disabled={uploading} className="w-10 h-10 flex items-center justify-center text-muted-foreground hover:text-foreground rounded-lg disabled:opacity-40">
           <X className="w-5 h-5" />
         </button>
         <h3 className="font-['Rajdhani'] font-bold text-lg text-foreground">{t.uploadReel}</h3>
@@ -280,7 +330,7 @@ export default function ReelUploader({ user, onUpload, onClose }: ReelUploaderPr
         <div className="flex-1 flex flex-col items-center justify-center gap-4">
           <div className="w-16 h-16 border-3 border-primary/30 border-t-primary rounded-full animate-spin" />
           <p className="text-foreground font-['Rajdhani'] font-bold text-lg">{t.posting}</p>
-          <p className="text-muted-foreground text-sm">Compressing and uploading your reel...</p>
+          <p className="text-muted-foreground text-sm">{uploadProgress}</p>
         </div>
       )}
     </div>

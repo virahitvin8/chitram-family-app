@@ -21,7 +21,7 @@ import {
   LS_DOWNLOADS, LS_FAVORITES, LS_WATCHLATER, LS_RATINGS, LS_USER, LS_LANG,
   LS_LASTVISIT, timeAgo, dayLabel, uid, formatTime, getDirectVideoUrl,
 } from "./constants";
-import { LangContext, useLang, useLocalStorage, usePlaybackProgress, useChat, useReels, useAppUpdate } from "./hooks";
+import { LangContext, useLang, useLocalStorage, usePlaybackProgress, useChat, useReels, useAppUpdate, usePushNotifications } from "./hooks";
 import type { Lang } from "./types";
 
 // ─── Component Imports ────────────────────────────────────────────────────────
@@ -33,6 +33,7 @@ import ReelUploader from "./components/ReelUploader";
 import BottomNav from "./components/BottomNav";
 import UpdateBanner from "./components/UpdateBanner";
 import MovieRulzGrabber from "./components/MovieRulzGrabber";
+import NotificationPanel from "./components/NotificationPanel";
 import SplashScreen from "./components/SplashScreen";
 
 // ─── Language Toggle ──────────────────────────────────────────────────────────
@@ -655,16 +656,15 @@ function HomeScreen({ user, movies, requests, downloadedIds, favoriteIds, watchL
           </div>
           <div className="flex items-center gap-1">
             <LangToggle small />
-            <div className="relative">
-              <button className="w-8 h-8 flex items-center justify-center text-muted-foreground rounded-lg hover:bg-secondary transition-colors">
-                <Bell className="w-4 h-4" />
-              </button>
-              {newCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 bg-red-500 text-white text-[8px] font-bold rounded-full w-4 h-4 flex items-center justify-center leading-none">
-                  {newCount}
-                </span>
-              )}
-            </div>
+            <NotificationPanel
+              notifications={notifications.notifications}
+              unreadCount={notifications.unreadCount}
+              pushEnabled={notifications.pushEnabled}
+              isPushSupported={notifications.isPushSupported}
+              onMarkAsRead={notifications.markAsRead}
+              onMarkAllAsRead={notifications.markAllAsRead}
+              onRequestPush={notifications.requestPushPermission}
+            />
             <button onClick={() => { setShowSearch(!showSearch); setSearch(""); }}
               className="w-8 h-8 flex items-center justify-center text-muted-foreground rounded-lg hover:bg-secondary transition-colors">
               <Search className="w-4 h-4" />
@@ -877,11 +877,12 @@ function HomeScreen({ user, movies, requests, downloadedIds, favoriteIds, watchL
 
 // ─── Profile Screen ───────────────────────────────────────────────────────────
 
-function ProfileScreen({ user, movies, downloadedIds, favoriteIds, onLogout }: {
+function ProfileScreen({ user, movies, downloadedIds, favoriteIds, onWatchMovie, onLogout }: {
   user: User; movies: Movie[]; downloadedIds: string[]; favoriteIds: string[];
-  onLogout: () => void;
+  onWatchMovie: (m: Movie) => void; onLogout: () => void;
 }) {
   const { t } = useLang();
+  const downloadedMovies = movies.filter(m => downloadedIds.includes(m.id));
 
   return (
     <div className="flex flex-col h-full bg-background overflow-y-auto pb-24">
@@ -921,8 +922,32 @@ function ProfileScreen({ user, movies, downloadedIds, favoriteIds, onLogout }: {
           ))}
         </div>
 
+        {/* Downloaded Movies List */}
+        {downloadedMovies.length > 0 && (
+          <div className="mt-6">
+            <p className="text-[10px] text-muted-foreground uppercase tracking-widest font-bold mb-2.5 px-1 flex items-center gap-1.5">
+              <Download className="w-3.5 h-3.5 text-primary" /> {t.downloaded}
+            </p>
+            <div className="grid grid-cols-2 gap-2.5">
+              {downloadedMovies.map((movie) => (
+                <div
+                  key={movie.id}
+                  onClick={() => onWatchMovie(movie)}
+                  className="bg-card border border-border rounded-xl overflow-hidden cursor-pointer hover:border-primary/40 active:scale-[0.98] transition-all flex flex-col"
+                >
+                  <img src={movie.poster} alt={movie.title} className="w-full aspect-[2/3] object-cover bg-muted" />
+                  <div className="p-2 flex-1 flex flex-col justify-between">
+                    <p className="text-foreground text-xs font-semibold line-clamp-1 leading-snug">{movie.title}</p>
+                    <p className="text-muted-foreground text-[9px] mt-0.5">{movie.year} · {movie.quality}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* App Version */}
-        <div className="bg-card border border-border rounded-xl p-4 mt-4">
+        <div className="bg-card border border-border rounded-xl p-4 mt-6">
           <div className="flex items-center justify-between">
             <div>
               <p className="text-foreground text-sm font-semibold font-['Rajdhani']">Chitram App</p>
@@ -1456,6 +1481,14 @@ export default function App() {
   const chat = useChat(currentUser?.name || "");
   const reels = useReels(currentUser?.name || "");
   const appUpdate = useAppUpdate(APP_VERSION);
+  const notifications = usePushNotifications(currentUser?.name || null);
+
+  // Register service worker for push notifications
+  useEffect(() => {
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/firebase-messaging-sw.js").catch(() => {});
+    }
+  }, []);
 
   // Unread chat count
   const [lastChatTs] = useLocalStorage<number>("chitram_last_chat_ts", 0);
@@ -1610,28 +1643,13 @@ export default function App() {
             />
           </div>
 
-          <div className="flex-1 flex flex-col" style={{ display: activeScreen === "downloads" ? "flex" : "none" }}>
-            <HomeScreen
-              user={currentUser} movies={movies.filter(m => downloadedIds.includes(m.id))} requests={[]}
-              downloadedIds={downloadedIds} favoriteIds={favoriteIds}
-              watchLaterIds={watchLaterIds} ratings={ratings}
-              progressList={playback.progress}
-              onRequest={() => {}}
-              onDownload={(id) => { if (!downloadedIds.includes(id)) setDownloads([...downloadedIds, id]); }}
-              onToggleFavorite={(id) => toggle(favoriteIds, id, setFavorites)}
-              onToggleWatchLater={(id) => toggle(watchLaterIds, id, setWatchLater)}
-              onRate={(id, v) => setRatings({ ...ratings, [id]: v })}
-              onWatchMovie={handleWatchMovie}
-              onLogout={() => setCurrentUser(null)}
-            />
-          </div>
-
           <div className="flex-1 flex flex-col" style={{ display: activeScreen === "profile" ? "flex" : "none" }}>
             <ProfileScreen
               user={currentUser}
               movies={movies}
               downloadedIds={downloadedIds}
               favoriteIds={favoriteIds}
+              onWatchMovie={handleWatchMovie}
               onLogout={() => setCurrentUser(null)}
             />
           </div>
@@ -1640,8 +1658,8 @@ export default function App() {
           <BottomNav
             active={activeScreen}
             onChange={setActiveScreen}
+            onCreateClick={() => setShowReelUploader(true)}
             chatBadge={unreadChatCount > 0 ? unreadChatCount : undefined}
-            downloadBadge={downloadedIds.length > 0 ? downloadedIds.length : undefined}
           />
         </div>
       )}

@@ -1,23 +1,23 @@
-import { Film, PlayCircle, MessageSquare, Download, CircleUser } from "lucide-react";
+import { Film, PlayCircle, PlusCircle, MessageSquare, CircleUser } from "lucide-react";
 import { useLang } from "../hooks";
 import type { AppScreen } from "../types";
 
 interface BottomNavProps {
   active: AppScreen;
   onChange: (screen: AppScreen) => void;
+  onCreateClick: () => void;
   chatBadge?: number;
-  downloadBadge?: number;
 }
 
-export default function BottomNav({ active, onChange, chatBadge, downloadBadge }: BottomNavProps) {
+export default function BottomNav({ active, onChange, onCreateClick, chatBadge }: BottomNavProps) {
   const { t } = useLang();
 
-  const items: { id: AppScreen; icon: typeof Film; label: string; badge?: number }[] = [
-    { id: "home",      icon: Film,           label: t.home },
-    { id: "reels",     icon: PlayCircle,      label: t.reels },
-    { id: "chat",      icon: MessageSquare,   label: t.chat,      badge: chatBadge },
-    { id: "downloads", icon: Download,        label: t.downloaded, badge: downloadBadge },
-    { id: "profile",   icon: CircleUser,      label: t.profile },
+  const items = [
+    { id: "home" as AppScreen,      icon: Film,           label: t.home },
+    { id: "reels" as AppScreen,     icon: PlayCircle,     label: t.reels },
+    { id: "create" as AppScreen,    icon: PlusCircle,     label: "Create", isAction: true },
+    { id: "chat" as AppScreen,      icon: MessageSquare,  label: t.chat,      badge: chatBadge },
+    { id: "profile" as AppScreen,   icon: CircleUser,     label: t.profile },
   ];
 
   return (
@@ -34,18 +34,24 @@ export default function BottomNav({ active, onChange, chatBadge, downloadBadge }
             return (
               <button
                 key={item.id}
-                onClick={() => onChange(item.id)}
+                onClick={() => {
+                  if (item.isAction) {
+                    onCreateClick();
+                  } else {
+                    onChange(item.id);
+                  }
+                }}
                 className={`relative flex flex-col items-center gap-0.5 px-3 py-1.5 rounded-xl transition-all active:scale-90 ${
                   isActive ? "text-primary" : "text-muted-foreground hover:text-foreground"
                 }`}
               >
                 {/* Active glow */}
-                {isActive && (
+                {isActive && !item.isAction && (
                   <div className="absolute -top-1 left-1/2 -translate-x-1/2 w-8 h-0.5 bg-primary rounded-full shadow-[0_0_8px_rgba(240,180,41,0.6)]" />
                 )}
 
                 <div className="relative">
-                  <Icon className={`w-5 h-5 transition-all ${isActive ? "scale-110" : ""}`}
+                  <Icon className={`w-5 h-5 transition-all ${isActive ? "scale-110" : ""} ${item.isAction ? "text-amber-500 w-6 h-6" : ""}`}
                     strokeWidth={isActive ? 2.5 : 2} />
 
                   {/* Badge */}
