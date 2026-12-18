@@ -1,3 +1,5 @@
+import { Capacitor } from '@capacitor/core';
+import { LocalNotifications } from '@capacitor/local-notifications';
 import { supabase } from '../lib/supabase';
 import type { ChatMessage, FamilyMemberDirectory, SharedMediaPayload } from '../types/chat';
 import { NGRK_FAMILIES } from '../app/constants';
@@ -205,14 +207,44 @@ export async function registerFamilyUserPresence(name: string): Promise<void> {
   } catch {}
 }
 
+export async function requestChatNotificationPermission(): Promise<void> {
+  if (Capacitor.isNativePlatform()) {
+    try {
+      await LocalNotifications.requestPermissions();
+    } catch {}
+    return;
+  }
+  if (typeof Notification !== 'undefined' && Notification.permission === 'default') {
+    await Notification.requestPermission().catch(() => {});
+  }
+}
+
 export function triggerChatNotification(msg: ChatMessage, currentUser: string): void {
   if (msg.sender_name.toLowerCase() === currentUser.toLowerCase()) return;
+  if (!isChannelForUser(msg.channel_id || FAMILY_GROUP_ID, currentUser)) return;
+  const body = msg.shared_media
+    ? `Shared: ${msg.shared_media.title}`
+    : msg.media_type === 'image'
+    ? '📷 Sent a photo'
+    : msg.media_type === 'audio'
+    ? '🎤 Voice note'
+    : msg.message || 'New message';
+
+  if (Capacitor.isNativePlatform()) {
+    LocalNotifications.schedule({
+      notifications: [
+        {
+          id: Math.floor(Date.now() % 2147483647),
+          title: `${msg.sender_name} • Family Group`,
+          body,
+          schedule: { at: new Date(Date.now() + 100) },
+        },
+      ],
+    }).catch(() => {});
+    return;
+  }
+
   if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.hidden) {
-    const body = msg.shared_media
-      ? `Shared: ${msg.shared_media.title}`
-      : msg.media_type === 'image'
-      ? '📷 Sent a photo'
-      : msg.message || 'New message';
     try {
       new Notification(`${msg.sender_name} • FamilyPlayer Chat`, {
         body,

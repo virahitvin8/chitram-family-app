@@ -10,6 +10,9 @@ export type AppTab =
   | 'chat'
   | 'hub'
   | 'vault'
+  | 'tvconnect'
+  | 'admin'
+  | 'guide'
   | 'search'
   | 'watch'
   | 'downloads'
@@ -24,6 +27,8 @@ interface AppState {
   activeTvChannel: IptvChannel | null;
   pendingShareToChat: SharedMediaPayload | null;
   notificationsEnabled: boolean;
+  activeTvCode: string;
+  tvModeActive: boolean;
   setActiveTab: (tab: AppTab) => void;
   setUserName: (name: string) => void;
   setLang: (lang: 'en' | 'te') => void;
@@ -32,6 +37,8 @@ interface AppState {
   shareToChat: (payload: SharedMediaPayload) => void;
   clearPendingShare: () => void;
   setNotificationsEnabled: (enabled: boolean) => void;
+  setActiveTvCode: (code: string) => void;
+  setTvModeActive: (active: boolean) => void;
 }
 
 export const useAppStore = create<AppState>((set, get) => ({
@@ -43,6 +50,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   activeTvChannel: null,
   pendingShareToChat: null,
   notificationsEnabled: localStorage.getItem('fp_notifications') !== 'false',
+  activeTvCode: localStorage.getItem('fp_paired_tv_code') || '',
+  tvModeActive: false,
 
   setActiveTab: (tab) =>
     set((state) => ({
@@ -86,4 +95,11 @@ export const useAppStore = create<AppState>((set, get) => ({
     localStorage.setItem('fp_notifications', String(enabled));
     set({ notificationsEnabled: enabled });
   },
+
+  setActiveTvCode: (code) => {
+    localStorage.setItem('fp_paired_tv_code', code);
+    set({ activeTvCode: code });
+  },
+
+  setTvModeActive: (active) => set({ tvModeActive: active }),
 }));

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { App as CapApp } from '@capacitor/app';
-import { MessageCircle, Download, X } from 'lucide-react';
+import { MessageCircle, Download, X, Megaphone } from 'lucide-react';
 import { queryClient } from '../lib/queryClient';
 import { supabase, ensureAnonymousAuth } from '../lib/supabase';
 import { useAppStore } from '../store/useAppStore';
@@ -16,20 +16,29 @@ import {
   fetchAllChatMessages,
   getLastReadMap,
   isChannelForUser,
+  requestChatNotificationPermission,
   triggerChatNotification,
 } from '../services/chatService';
+import {
+  getOrCreateTvDisplayCode,
+  subscribeToTvChannel,
+} from '../services/tvCastService';
 import { incrementTodayMinutes } from '../services/screenTime';
 import type { ChatMessage } from '../types/chat';
 
 import ErrorBoundary from './ErrorBoundary';
 import AppShell from '../components/layout/AppShell';
 import ProfilePickerModal from '../components/layout/ProfilePickerModal';
+import NameOnboardingModal, { isUserOnboarded } from '../components/layout/NameOnboardingModal';
 import HomePage from '../features/home/HomePage';
 import LiveTvPage from '../features/tv/LiveTvPage';
 import ShortsPage from '../features/shorts/ShortsPage';
 import ChatPage from '../features/chat/ChatPage';
 import HubPage from '../features/hub/HubPage';
 import VaultPage from '../features/vault/VaultPage';
+import TvConnectPage from '../features/tvconnect/TvConnectPage';
+import AdminDashboardPage from '../features/admin/AdminDashboardPage';
+import HowItWorksPage from '../features/guide/HowItWorksPage';
 import SearchPage from '../features/search/SearchPage';
 import WatchPage from '../features/watch/WatchPage';
 import DownloadsPage from '../features/downloads/DownloadsPage';
@@ -37,17 +46,34 @@ import SettingsPage from '../features/settings/SettingsPage';
 
 function FamilyPlayerRoot() {
   const qc = useQueryClient();
-  const { activeTab, setActiveTab, userName, notificationsEnabled } = useAppStore();
+  const { activeTab, setActiveTab, userName, notificationsEnabled, tvModeActive, openWatchItem, openTvChannel } = useAppStore();
   const { activeBracket } = useProfileStore();
 
+  const [onboarded, setOnboarded] = useState(isUserOnboarded);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [chatToast, setChatToast] = useState<ChatMessage | null>(null);
   const [otaBanner, setOtaBanner] = useState<OtaCheckResult | null>(null);
+  const [announcement, setAnnouncement] = useState('');
 
-  // 1. Initialize anonymous Supabase auth + notify Capgo OTA ready + check OTA updates
+  // 1. Initialize anonymous Supabase auth + notify Capgo OTA ready + check OTA updates + load announcement
   useEffect(() => {
     ensureAnonymousAuth();
     notifyAppReady();
+    if (notificationsEnabled) {
+      requestChatNotificationPermission().catch(() => {});
+    }
+
+    supabase
+      .from('app_config')
+      .select('value')
+      .eq('key', 'family_announcement')
+      .maybeSingle()
+      .then(
+        ({ data }) => {
+          if (data?.value) setAnnouncement(String(data.value));
+        },
+        () => {}
+      );
 
     const runOtaCheck = async () => {
       const res = await checkForOtaUpdate(true);
@@ -82,6 +108,38 @@ function FamilyPlayerRoot() {
     }, 60000);
     return () => window.clearInterval(id);
   }, [activeBracket]);
+
+  // 2.5 TV Mode Realtime Remote Control Listener (6-digit pairing code)
+  useEffect(() => {
+    if (!tvModeActive) return;
+    const code = getOrCreateTvDisplayCode();
+    const tvChannel = subscribeToTvChannel(code, (cmd) => {
+      if (cmd.type === 'cast_media') {
+        openWatchItem(cmd.item);
+      } else if (cmd.type === 'cast_tv') {
+        openTvChannel(cmd.channel);
+      } else if (cmd.type === 'nav') {
+        setActiveTab(cmd.tab);
+      } else if (cmd.type === 'remote') {
+        if (cmd.action === 'home') setActiveTab('home');
+        if (cmd.action === 'back') setActiveTab('home');
+        if (cmd.action === 'play_pause') {
+          const v = document.querySelector('video');
+          if (v) {
+            if (v.paused) v.play().catch(() => {});
+            else v.pause();
+          }
+        }
+        if (cmd.action === 'mute') {
+          const v = document.querySelector('video');
+          if (v) v.muted = !v.muted;
+        }
+      }
+    });
+    return () => {
+      supabase.removeChannel(tvChannel);
+    };
+  }, [tvModeActive, openWatchItem, openTvChannel, setActiveTab]);
 
   // 3. Real-time Chat Listener + Unread Badge + In-App & Browser Notifications
   useEffect(() => {
@@ -151,6 +209,12 @@ function FamilyPlayerRoot() {
         return <HubPage />;
       case 'vault':
         return <VaultPage />;
+      case 'tvconnect':
+        return <TvConnectPage />;
+      case 'admin':
+        return <AdminDashboardPage />;
+      case 'guide':
+        return <HowItWorksPage />;
       case 'search':
         return <SearchPage />;
       case 'watch':
@@ -166,6 +230,20 @@ function FamilyPlayerRoot() {
 
   return (
     <>
+      {!onboarded && <NameOnboardingModal onDone={() => setOnboarded(true)} />}
+
+      {announcement && (
+        <div className="bg-[#F59E0B] text-black px-4 py-2 text-xs sm:text-sm font-bold flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <Megaphone className="w-4 h-4 flex-shrink-0" />
+            <span>{announcement}</span>
+          </div>
+          <button onClick={() => setAnnouncement('')} aria-label="Dismiss announcement">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       <AppShell unreadChatCount={unreadChatCount}>{renderPage()}</AppShell>
       <ProfilePickerModal />
 

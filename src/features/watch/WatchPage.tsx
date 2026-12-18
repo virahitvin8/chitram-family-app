@@ -137,6 +137,19 @@ export default function WatchPage() {
             <BookmarkPlus className="w-5 h-5 text-[#F59E0B]" />
             Save to Vault
           </button>
+
+          {(activeWatchItem.sourceType === 'youtube_video' ||
+            activeWatchItem.sourceType === 'youtube_short' ||
+            activeWatchItem.sourceType === 'youtube_playlist') && (
+            <a
+              href={activeWatchItem.sourceUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="min-h-[56px] px-5 rounded-2xl bg-[#20202A] hover:bg-[#2a2a36] border border-[#272733] text-[#F4F4F6] font-bold flex items-center gap-2"
+            >
+              Open in YouTube App
+            </a>
+          )}
         </div>
 
         {!activeWatchItem.downloadable && (

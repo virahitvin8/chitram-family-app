@@ -16,7 +16,7 @@ const initialBracket = (localStorage.getItem(PROFILE_LS_KEY) as AgeBracket) || '
 
 export const useProfileStore = create<ProfileState>((set, get) => ({
   activeBracket: AGE_PROFILES.some((p) => p.bracket === initialBracket) ? initialBracket : 'adult',
-  showProfilePicker: !localStorage.getItem(PICKER_SEEN_KEY),
+  showProfilePicker: false,
 
   setActiveBracket: (bracket) => {
     localStorage.setItem(PROFILE_LS_KEY, bracket);

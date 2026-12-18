@@ -13,6 +13,8 @@ import {
   ExternalLink,
   X,
   Search,
+  Mic,
+  Square,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useAppStore } from '../../store/useAppStore';
@@ -55,6 +57,9 @@ export default function ChatPage() {
   const [showEmojiFor, setShowEmojiFor] = useState<string | null>(null);
   const [showSharePicker, setShowSharePicker] = useState(false);
   const [zoomImage, setZoomImage] = useState<string | null>(null);
+  const [recording, setRecording] = useState(false);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const audioChunksRef = useRef<Blob[]>([]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -117,7 +122,7 @@ export default function ChatPage() {
     const groupThread: ChatThread = {
       id: FAMILY_GROUP_ID,
       type: 'group',
-      title: 'Family Group (Everyone)',
+      title: 'Family Group',
       subtitle: `${members.length + 1} family members`,
       avatar: '👨‍👩‍👧‍👦',
       lastMessage: groupMsgs[groupMsgs.length - 1],
@@ -179,19 +184,71 @@ export default function ChatPage() {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = async (ev) => {
-      const dataUrl = String(ev.target?.result || '');
-      if (!dataUrl) return;
-      await sendChatMessage({
-        channelId: activeChannelId,
-        senderName: userName,
-        mediaUrl: dataUrl,
-        mediaType: 'image',
-      });
-      await queryClient.invalidateQueries({ queryKey: ['chat-messages'] });
+    reader.onload = (ev) => {
+      const rawUrl = String(ev.target?.result || '');
+      if (!rawUrl) return;
+      // Compress photo client-side so chat stays fast
+      const img = new Image();
+      img.onload = async () => {
+        const maxW = 960;
+        const scale = img.width > maxW ? maxW / img.width : 1;
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        const ctx = canvas.getContext('2d');
+        ctx?.drawImage(img, 0, 0, canvas.width, canvas.height);
+        const compressed = canvas.toDataURL('image/jpeg', 0.72);
+        await sendChatMessage({
+          channelId: activeChannelId,
+          senderName: userName,
+          mediaUrl: compressed,
+          mediaType: 'image',
+        });
+        await queryClient.invalidateQueries({ queryKey: ['chat-messages'] });
+      };
+      img.src = rawUrl;
     };
     reader.readAsDataURL(file);
     e.target.value = '';
+  };
+
+  const handleToggleVoiceNote = async () => {
+    if (recording && mediaRecorderRef.current) {
+      mediaRecorderRef.current.stop();
+      setRecording(false);
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mr = new MediaRecorder(stream);
+      audioChunksRef.current = [];
+      mr.ondataavailable = (ev) => {
+        if (ev.data.size > 0) audioChunksRef.current.push(ev.data);
+      };
+      mr.onstop = () => {
+        const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+        const reader = new FileReader();
+        reader.onloadend = async () => {
+          const dataUrl = String(reader.result || '');
+          if (dataUrl) {
+            await sendChatMessage({
+              channelId: activeChannelId,
+              senderName: userName,
+              mediaUrl: dataUrl,
+              mediaType: 'audio',
+            });
+            await queryClient.invalidateQueries({ queryKey: ['chat-messages'] });
+          }
+        };
+        reader.readAsDataURL(blob);
+        stream.getTracks().forEach((t) => t.stop());
+      };
+      mediaRecorderRef.current = mr;
+      mr.start();
+      setRecording(true);
+    } catch {
+      setRecording(false);
+    }
   };
 
   const handleShareMedia = async (payload: SharedMediaPayload) => {
@@ -391,6 +448,12 @@ export default function ChatPage() {
                       </div>
                     )}
 
+                    {msg.media_url && msg.media_type === 'audio' && (
+                      <div className="mb-2">
+                        <audio controls src={msg.media_url} className="max-w-full h-10" />
+                      </div>
+                    )}
+
                     {msg.media_url && msg.media_type === 'image' && (
                       <button
                         onClick={() => setZoomImage(msg.media_url || null)}
@@ -529,6 +592,20 @@ export default function ChatPage() {
             <ImageIcon className="w-5 h-5" />
             <input type="file" accept="image/*" className="hidden" onChange={handlePhotoUpload} />
           </label>
+
+          <button
+            type="button"
+            onClick={handleToggleVoiceNote}
+            className={`min-w-[48px] min-h-[48px] rounded-xl flex items-center justify-center ${
+              recording
+                ? 'bg-[#E50914] text-white animate-pulse'
+                : 'bg-[#20202A] hover:bg-[#2a2a36] text-[#22C55E]'
+            }`}
+            title={recording ? 'Stop & Send Voice Note' : 'Record Voice Note'}
+            aria-label={recording ? 'Stop & Send Voice Note' : 'Record Voice Note'}
+          >
+            {recording ? <Square className="w-5 h-5 fill-current" /> : <Mic className="w-5 h-5" />}
+          </button>
 
           <button
             type="button"

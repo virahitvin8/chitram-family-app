@@ -9,6 +9,9 @@ import {
   Search,
   Settings,
   Download,
+  Cast,
+  ShieldCheck,
+  BookOpen,
 } from 'lucide-react';
 import { useAppStore, type AppTab } from '../../store/useAppStore';
 import { useProfileStore } from '../../store/useProfileStore';
@@ -84,6 +87,39 @@ export default function AppShell({ children, unreadChatCount }: AppShellProps) {
 
         <div className="space-y-2">
           <button
+            onClick={() => setActiveTab('tvconnect')}
+            className={`w-full min-h-[48px] px-3 rounded-2xl flex items-center gap-3 font-bold text-sm ${
+              activeTab === 'tvconnect'
+                ? 'bg-[#3B82F6] text-white'
+                : 'text-[#A1A1AA] hover:bg-[#16161D]'
+            }`}
+          >
+            <Cast className="w-5 h-5 flex-shrink-0" />
+            <span className="hidden lg:inline">TV Connect</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('guide')}
+            className={`w-full min-h-[48px] px-3 rounded-2xl flex items-center gap-3 font-bold text-sm ${
+              activeTab === 'guide'
+                ? 'bg-[#20202A] text-white'
+                : 'text-[#A1A1AA] hover:bg-[#16161D]'
+            }`}
+          >
+            <BookOpen className="w-5 h-5 flex-shrink-0" />
+            <span className="hidden lg:inline">How It Works</span>
+          </button>
+          <button
+            onClick={() => setActiveTab('admin')}
+            className={`w-full min-h-[48px] px-3 rounded-2xl flex items-center gap-3 font-bold text-sm ${
+              activeTab === 'admin'
+                ? 'bg-[#20202A] text-[#22C55E]'
+                : 'text-[#A1A1AA] hover:bg-[#16161D]'
+            }`}
+          >
+            <ShieldCheck className="w-5 h-5 flex-shrink-0" />
+            <span className="hidden lg:inline">Admin</span>
+          </button>
+          <button
             onClick={() => setActiveTab('search')}
             className={`w-full min-h-[48px] px-3 rounded-2xl flex items-center gap-3 font-bold text-sm ${
               activeTab === 'search'
@@ -131,7 +167,21 @@ export default function AppShell({ children, unreadChatCount }: AppShellProps) {
             <span className="font-extrabold text-base">{t.appName}</span>
           </button>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1">
+            <button
+              onClick={() => setActiveTab('tvconnect')}
+              className="w-12 h-12 rounded-xl bg-[#16161D] flex items-center justify-center text-[#3B82F6]"
+              aria-label="TV Connect"
+            >
+              <Cast className="w-5 h-5" />
+            </button>
+            <button
+              onClick={() => setActiveTab('admin')}
+              className="w-12 h-12 rounded-xl bg-[#16161D] flex items-center justify-center text-[#22C55E]"
+              aria-label="Admin"
+            >
+              <ShieldCheck className="w-5 h-5" />
+            </button>
             <button
               onClick={() => setActiveTab('search')}
               className="w-12 h-12 rounded-xl bg-[#16161D] flex items-center justify-center text-[#F4F4F6]"
