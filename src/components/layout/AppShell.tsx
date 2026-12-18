@@ -28,9 +28,9 @@ export default function AppShell({ children, unreadChatCount }: AppShellProps) {
   const navItems: { id: AppTab; label: string; icon: typeof Home; badge?: number }[] = [
     { id: 'home', label: t.home, icon: Home },
     { id: 'livetv', label: t.liveTv, icon: Tv },
-    { id: 'youtube', label: 'YouTube', icon: PlaySquare },
+    { id: 'youtube', label: t.youtube, icon: PlaySquare },
     { id: 'chat', label: t.chat, icon: MessageCircle, badge: unreadChatCount },
-    { id: 'funhub', label: 'Fun Hub', icon: Compass },
+    { id: 'funhub', label: t.funhub, icon: Compass },
     { id: 'vault', label: t.vault, icon: Film },
   ];
 
@@ -90,7 +90,7 @@ export default function AppShell({ children, unreadChatCount }: AppShellProps) {
             }`}
           >
             <MapPin className="w-5 h-5 flex-shrink-0" />
-            <span className="hidden lg:inline">Map</span>
+            <span className="hidden lg:inline">{t.map}</span>
           </button>
           <button
             onClick={() => setActiveTab('tvconnect')}
@@ -101,7 +101,7 @@ export default function AppShell({ children, unreadChatCount }: AppShellProps) {
             }`}
           >
             <Cast className="w-5 h-5 flex-shrink-0" />
-            <span className="hidden lg:inline">TV Connect</span>
+            <span className="hidden lg:inline">{t.tvconnect}</span>
           </button>
           <button
             onClick={() => setActiveTab('guide')}
@@ -112,7 +112,7 @@ export default function AppShell({ children, unreadChatCount }: AppShellProps) {
             }`}
           >
             <BookOpen className="w-5 h-5 flex-shrink-0" />
-            <span className="hidden lg:inline">How It Works</span>
+            <span className="hidden lg:inline">{t.howItWorks}</span>
           </button>
           <button
             onClick={() => setActiveTab('search')}

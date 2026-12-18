@@ -31,6 +31,7 @@ export interface ChatThread {
   title: string;
   subtitle: string;
   avatar: string;
+  avatarUrl?: string;
   peerName?: string;
   lastMessage?: ChatMessage;
   unreadCount: number;
@@ -41,5 +42,9 @@ export interface FamilyMemberDirectory {
   name: string;
   surname?: string;
   avatarEmoji: string;
+  avatarUrl?: string;
   lastSeen: number;
+  isOnline: boolean;
+  lat?: number;
+  lng?: number;
 }

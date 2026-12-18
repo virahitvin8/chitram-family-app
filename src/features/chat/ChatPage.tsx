@@ -27,13 +27,13 @@ import {
   FAMILY_GROUP_ID,
   buildDmChannelId,
   fetchAllChatMessages,
-  getKnownFamilyMembers,
   getUnreadCountForChannel,
   markChannelRead,
   registerFamilyUserPresence,
   sendChatMessage,
   toggleChatReaction,
 } from '../../services/chatService';
+import { fetchRegisteredFamilyUsers } from '../../services/profilePersistenceService';
 import { fetchVaultItems } from '../../services/vaultService';
 import {
   WebRtcCallClient,
@@ -101,6 +101,12 @@ export default function ChatPage() {
     queryFn: fetchVaultItems,
   });
 
+  const { data: registeredUsers = [] } = useQuery({
+    queryKey: ['registered-family-users'],
+    queryFn: fetchRegisteredFamilyUsers,
+    refetchInterval: 30000,
+  });
+
   useEffect(() => {
     registerFamilyUserPresence(userName);
   }, [userName]);
@@ -130,19 +136,20 @@ export default function ChatPage() {
   }, [channelMessages.length, activeChannelId]);
 
   const members = useMemo(() => {
-    const known = getKnownFamilyMembers();
+    const known = [...registeredUsers];
     const extraSenders = new Set(messages.map((m) => m.sender_name).filter(Boolean));
     for (const s of extraSenders) {
       if (!known.some((k) => k.name.toLowerCase() === s.toLowerCase())) {
         known.push({
           name: s,
           avatarEmoji: s[0].toUpperCase(),
-          lastSeen: Date.now(),
+          lastSeen: 0,
+          isOnline: false,
         });
       }
     }
     return known.filter((m) => m.name.toLowerCase() !== userName.toLowerCase());
-  }, [messages, userName]);
+  }, [registeredUsers, messages, userName]);
 
   const threads: ChatThread[] = useMemo(() => {
     const groupMsgs = messages.filter((m) => (m.channel_id || FAMILY_GROUP_ID) === FAMILY_GROUP_ID);
@@ -166,13 +173,18 @@ export default function ChatPage() {
         id: dmId,
         type: 'dm',
         title: member.name,
-        subtitle: member.surname ? `${member.surname} Family` : 'Personal Chat',
+        subtitle: member.isOnline
+          ? 'Online now'
+          : member.surname
+          ? `${member.surname} Family`
+          : 'Personal Chat',
         avatar: member.avatarEmoji,
+        avatarUrl: member.avatarUrl,
         peerName: member.name,
         lastMessage: dmMsgs[dmMsgs.length - 1],
         unreadCount:
           activeChannelId === dmId ? 0 : getUnreadCountForChannel(dmId, messages, userName),
-        online: true,
+        online: member.isOnline,
       };
     });
 
@@ -487,7 +499,7 @@ export default function ChatPage() {
                 }`}
               >
                 <div
-                  className="w-12 h-12 rounded-2xl flex items-center justify-center text-lg font-extrabold flex-shrink-0"
+                  className="relative w-12 h-12 rounded-2xl flex items-center justify-center text-lg font-extrabold flex-shrink-0"
                   style={{
                     backgroundColor:
                       thread.type === 'group'
@@ -497,7 +509,23 @@ export default function ChatPage() {
                       thread.type === 'group' ? '#E50914' : getFamilyColorHex(thread.title),
                   }}
                 >
-                  {thread.type === 'group' ? <Users className="w-6 h-6" /> : thread.avatar}
+                  {thread.type === 'group' ? (
+                    <Users className="w-6 h-6" />
+                  ) : thread.avatarUrl ? (
+                    <img
+                      src={thread.avatarUrl}
+                      alt={thread.title}
+                      className="w-full h-full object-cover rounded-2xl"
+                    />
+                  ) : (
+                    thread.avatar
+                  )}
+                  {thread.type === 'dm' && thread.online && (
+                    <span
+                      className="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full bg-[#22C55E] border-2 border-[#111117]"
+                      aria-label="Online"
+                    />
+                  )}
                 </div>
 
                 <div className="flex-1 min-w-0">
@@ -540,11 +568,23 @@ export default function ChatPage() {
             <ArrowLeft className="w-5 h-5" />
           </button>
 
-          <div className="w-11 h-11 rounded-2xl bg-[#20202A] flex items-center justify-center text-lg font-extrabold text-[#F4F4F6]">
+          <div className="relative w-11 h-11 rounded-2xl bg-[#20202A] flex items-center justify-center text-lg font-extrabold text-[#F4F4F6]">
             {activeThread?.type === 'group' ? (
               <Users className="w-5 h-5 text-[#E50914]" />
+            ) : activeThread?.avatarUrl ? (
+              <img
+                src={activeThread.avatarUrl}
+                alt={activeThread.title}
+                className="w-full h-full object-cover rounded-2xl"
+              />
             ) : (
               activeThread?.avatar
+            )}
+            {activeThread?.type === 'dm' && activeThread.online && (
+              <span
+                className="absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full bg-[#22C55E] border-2 border-[#16161D]"
+                aria-label="Online"
+              />
             )}
           </div>
           <div className="flex-1 min-w-0">

@@ -23,6 +23,8 @@ interface AppState {
   activeTab: AppTab;
   previousTab: AppTab;
   userName: string;
+  userAvatarEmoji: string;
+  userAvatarUrl: string;
   lang: 'en' | 'te';
   activeWatchItem: MediaItem | null;
   activeTvChannel: IptvChannel | null;
@@ -32,6 +34,7 @@ interface AppState {
   tvModeActive: boolean;
   setActiveTab: (tab: AppTab) => void;
   setUserName: (name: string) => void;
+  setUserAvatar: (emoji: string, url?: string) => void;
   setLang: (lang: 'en' | 'te') => void;
   openWatchItem: (item: MediaItem) => void;
   openTvChannel: (channel: IptvChannel) => void;
@@ -46,6 +49,8 @@ export const useAppStore = create<AppState>((set, get) => ({
   activeTab: 'home',
   previousTab: 'home',
   userName: localStorage.getItem('chitram_user') || 'Akshit',
+  userAvatarEmoji: localStorage.getItem('fp_avatar_emoji') || '🌟',
+  userAvatarUrl: localStorage.getItem('fp_avatar_url') || '',
   lang: (localStorage.getItem('chitram_lang') as 'en' | 'te') || 'en',
   activeWatchItem: null,
   activeTvChannel: null,
@@ -63,6 +68,12 @@ export const useAppStore = create<AppState>((set, get) => ({
   setUserName: (name) => {
     localStorage.setItem('chitram_user', name);
     set({ userName: name });
+  },
+
+  setUserAvatar: (emoji, url = '') => {
+    localStorage.setItem('fp_avatar_emoji', emoji);
+    localStorage.setItem('fp_avatar_url', url);
+    set({ userAvatarEmoji: emoji, userAvatarUrl: url });
   },
 
   setLang: (lang) => {

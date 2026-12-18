@@ -10,6 +10,7 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
+import { UI_STRINGS } from '../../i18n/strings';
 import { checkForOtaUpdate, getCurrentAppVersion, type OtaCheckResult } from '../../services/otaService';
 
 export default function SettingsPage() {
@@ -22,6 +23,7 @@ export default function SettingsPage() {
     setNotificationsEnabled,
     setActiveTab,
   } = useAppStore();
+  const t = UI_STRINGS[lang];
 
   const [otaStatus, setOtaStatus] = useState<OtaCheckResult | null>(null);
   const [checkingOta, setCheckingOta] = useState(false);
@@ -45,13 +47,13 @@ export default function SettingsPage() {
     <div className="space-y-6 pb-8 max-w-3xl">
       {/* Header */}
       <div className="flex items-center justify-between flex-wrap gap-3">
-        <h1 className="text-2xl font-extrabold text-[#F4F4F6]">Settings</h1>
+        <h1 className="text-2xl font-extrabold text-[#F4F4F6]">{t.settings}</h1>
         <button
           onClick={() => setActiveTab('guide')}
           className="min-h-[48px] px-4 rounded-xl bg-[#20202A] text-[#F4F4F6] text-sm font-bold flex items-center gap-2"
         >
           <BookOpen className="w-4 h-4 text-[#3B82F6]" />
-          How It Works
+          {t.howItWorks}
         </button>
       </div>
 
@@ -60,9 +62,9 @@ export default function SettingsPage() {
         <div className="flex items-center gap-3">
           <UserCheck className="w-6 h-6 text-[#3B82F6]" />
           <div>
-            <h2 className="font-bold text-[#F4F4F6]">Your Display Name</h2>
+            <h2 className="font-bold text-[#F4F4F6]">{t.displayName}</h2>
             <p className="text-xs text-[#A1A1AA]">
-              Used for Family Chat, Map &amp; Watch Progress
+              {t.displayNameDesc}
             </p>
           </div>
         </div>
@@ -81,9 +83,9 @@ export default function SettingsPage() {
           <div className="flex items-center gap-3">
             <RefreshCw className="w-6 h-6 text-[#22C55E]" />
             <div>
-              <h2 className="font-bold text-[#F4F4F6]">Over-The-Air (OTA) Updates</h2>
+              <h2 className="font-bold text-[#F4F4F6]">{t.otaUpdates}</h2>
               <p className="text-xs text-[#A1A1AA]">
-                Current Version: v{getCurrentAppVersion()} • Auto-syncs with GitHub releases
+                v{getCurrentAppVersion()}
               </p>
             </div>
           </div>
@@ -93,7 +95,7 @@ export default function SettingsPage() {
             className="min-h-[48px] px-4 rounded-xl bg-[#22C55E] text-black font-bold text-sm flex items-center gap-2"
           >
             <RefreshCw className={`w-4 h-4 ${checkingOta ? 'animate-spin' : ''}`} />
-            {checkingOta ? 'Checking...' : 'Check for Updates'}
+            {checkingOta ? t.checking : t.checkUpdates}
           </button>
         </div>
 
@@ -101,12 +103,12 @@ export default function SettingsPage() {
           <div className="rounded-xl bg-[#0B0B0F] border border-[#272733] p-3.5 text-sm space-y-2">
             {otaStatus.appliedOta ? (
               <p className="text-[#22C55E] font-semibold">
-                OTA update v{otaStatus.latestVersion} downloaded and applied! Restart app to enjoy.
+                OTA update v{otaStatus.latestVersion} downloaded and applied!
               </p>
             ) : otaStatus.updateAvailable ? (
               <div className="flex items-center justify-between gap-3 flex-wrap">
                 <span className="text-[#F59E0B] font-semibold">
-                  Update available: v{otaStatus.latestVersion}
+                  {t.updateAvailable}: v{otaStatus.latestVersion}
                 </span>
                 {otaStatus.apkUrl && (
                   <a
@@ -116,12 +118,12 @@ export default function SettingsPage() {
                     className="min-h-[48px] px-4 rounded-xl bg-[#E50914] text-white font-bold text-xs flex items-center gap-1.5"
                   >
                     <Download className="w-4 h-4" />
-                    Download APK
+                    {t.downloadApk}
                   </a>
                 )}
               </div>
             ) : (
-              <p className="text-[#A1A1AA]">You are on the latest version (v{otaStatus.currentVersion}).</p>
+              <p className="text-[#A1A1AA]">{t.upToDate} (v{otaStatus.currentVersion}).</p>
             )}
           </div>
         )}
@@ -135,7 +137,7 @@ export default function SettingsPage() {
         >
           <span className="flex items-center gap-2">
             <Globe className="w-5 h-5 text-[#3B82F6]" />
-            Language
+            {t.language}
           </span>
           <span className="text-sm text-[#F59E0B]">{lang === 'en' ? 'English' : 'తెలుగు'}</span>
         </button>
@@ -146,7 +148,7 @@ export default function SettingsPage() {
         >
           <span className="flex items-center gap-2">
             <Bell className="w-5 h-5 text-[#22C55E]" />
-            Chat Notifications
+            {t.notifications}
           </span>
           <span className="text-sm text-[#22C55E]">{notificationsEnabled ? 'ON' : 'OFF'}</span>
         </button>
@@ -159,9 +161,9 @@ export default function SettingsPage() {
             <ShieldCheck className="w-6 h-6" />
           </div>
           <div>
-            <h2 className="font-bold text-[#F4F4F6]">Admin Dashboard</h2>
+            <h2 className="font-bold text-[#F4F4F6]">{t.adminDashboard}</h2>
             <p className="text-xs text-[#A1A1AA]">
-              Manage family announcements, custom IPTV sources, vault items, and OTA releases
+              {t.adminDesc}
             </p>
           </div>
         </div>
@@ -170,7 +172,7 @@ export default function SettingsPage() {
           className="min-h-[56px] px-6 rounded-xl bg-[#22C55E] text-black font-extrabold text-sm flex items-center gap-2"
         >
           <ShieldCheck className="w-5 h-5" />
-          Open Admin Dashboard
+          {t.openAdmin}
         </button>
       </section>
     </div>

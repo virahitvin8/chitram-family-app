@@ -2,7 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { supabase } from '../lib/supabase';
 import type { ChatMessage, FamilyMemberDirectory, SharedMediaPayload } from '../types/chat';
-import { NGRK_FAMILIES } from '../app/constants';
+import { fetchRegisteredFamilyUsers } from './profilePersistenceService';
 
 const LOCAL_CHAT_KEY = 'fp_local_chat_messages_v1';
 const LAST_READ_KEY = 'fp_chat_last_read_v1';
@@ -26,19 +26,8 @@ export function isChannelForUser(channelId: string, userName: string): boolean {
   return false;
 }
 
-export function getKnownFamilyMembers(): FamilyMemberDirectory[] {
-  const list: FamilyMemberDirectory[] = [];
-  for (const fam of NGRK_FAMILIES) {
-    for (const member of fam.members) {
-      list.push({
-        name: member,
-        surname: fam.surname,
-        avatarEmoji: member[0].toUpperCase(),
-        lastSeen: Date.now(),
-      });
-    }
-  }
-  return list;
+export async function getKnownFamilyMembers(): Promise<FamilyMemberDirectory[]> {
+  return fetchRegisteredFamilyUsers();
 }
 
 export function getLastReadMap(): Record<string, number> {

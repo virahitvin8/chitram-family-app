@@ -47,14 +47,28 @@ exception when undefined_object then
   null;
 end $$;
 
--- Registered family members presence / directory for Personal DMs & Family Group
+-- Registered family members presence / directory for Personal DMs, Map & Family Group
 create table if not exists public.family_users (
   name text primary key,
   family_surname text,
   avatar_emoji text default '👤',
+  avatar_url text,
+  contact_info text,
+  device_id text,
+  lat double precision,
+  lng double precision,
+  location_updated_at bigint,
   age_bracket text default 'adult',
   last_seen bigint not null default 0
 );
+
+alter table public.family_users
+  add column if not exists avatar_url text,
+  add column if not exists contact_info text,
+  add column if not exists device_id text,
+  add column if not exists lat double precision,
+  add column if not exists lng double precision,
+  add column if not exists location_updated_at bigint;
 
 alter table public.family_users enable row level security;
 drop policy if exists "read_family_users" on public.family_users;

@@ -1,12 +1,18 @@
 import { useState, useEffect, useRef } from 'react';
+import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
 import { MapPin, Compass, Users, RefreshCw, Sparkles } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useAppStore } from '../../store/useAppStore';
+import { fetchRegisteredFamilyUsers } from '../../services/profilePersistenceService';
 
 interface FamilyPin {
   name: string;
   lat: number;
   lng: number;
+  avatarEmoji?: string;
+  avatarUrl?: string;
+  isOnline?: boolean;
   city?: string;
   updatedAt: number;
 }
@@ -27,10 +33,13 @@ const FALLBACK_CITIES: { label: string; lat: number; lng: number }[] = [
   { label: 'Sydney, AU', lat: -33.8688, lng: 151.2093 },
 ];
 
-function projectLatLng(lat: number, lng: number): { x: number; y: number } {
-  const x = ((lng + 180) / 360) * 1000;
-  const y = ((90 - lat) / 180) * 500;
-  return { x, y };
+function escapeHtml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 function loadSavedPins(): FamilyPin[] {
@@ -48,6 +57,10 @@ export default function FamilyMapPage() {
   const [locating, setLocating] = useState(false);
   const [status, setStatus] = useState('');
   const [showCityFallback, setShowCityFallback] = useState(false);
+
+  const mapContainerRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const layerRef = useRef<L.LayerGroup | null>(null);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
 
   const upsertPin = (pin: FamilyPin) => {
@@ -60,32 +73,180 @@ export default function FamilyMapPage() {
     });
   };
 
+  // 1. Initialize Leaflet Map + OpenStreetMap Tiles
   useEffect(() => {
+    if (!mapContainerRef.current || mapRef.current) return;
+
+    const map = L.map(mapContainerRef.current, {
+      zoomControl: true,
+      worldCopyJump: true,
+    }).setView([20, 78], 3);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors',
+      maxZoom: 19,
+    }).addTo(map);
+
+    const layer = L.layerGroup().addTo(map);
+    mapRef.current = map;
+    layerRef.current = layer;
+
+    const resizeTimer = window.setTimeout(() => {
+      map.invalidateSize();
+    }, 200);
+
+    return () => {
+      window.clearTimeout(resizeTimer);
+      map.remove();
+      mapRef.current = null;
+      layerRef.current = null;
+    };
+  }, []);
+
+  // 2. Load real registered family users with lat/lng + subscribe to live broadcasts
+  useEffect(() => {
+    let active = true;
+    fetchRegisteredFamilyUsers()
+      .then((users) => {
+        if (!active) return;
+        const dbPins: FamilyPin[] = users
+          .filter((u: any) => typeof u.lat === 'number' && typeof u.lng === 'number')
+          .map((u: any) => ({
+            name: String(u.name || 'Family'),
+            lat: Number(u.lat),
+            lng: Number(u.lng),
+            avatarEmoji: u.avatarEmoji || u.avatar_emoji || '🌟',
+            avatarUrl: u.avatarUrl || u.avatar_url || undefined,
+            isOnline:
+              typeof u.isOnline === 'boolean'
+                ? u.isOnline
+                : Date.now() - Number(u.lastSeen || u.last_seen || 0) < 120000,
+            updatedAt: Number(u.lastSeen || u.last_seen || Date.now()),
+          }));
+
+        if (dbPins.length > 0) {
+          setPins((prev) => {
+            const byName = new Map<string, FamilyPin>();
+            for (const p of prev) byName.set(p.name.toLowerCase(), p);
+            for (const p of dbPins) byName.set(p.name.toLowerCase(), p);
+            const merged = Array.from(byName.values());
+            try {
+              localStorage.setItem(MAP_PINS_LS_KEY, JSON.stringify(merged));
+            } catch {}
+            return merged;
+          });
+        }
+      })
+      .catch(() => {});
+
     const ch = supabase.channel('family_map_world', {
       config: { broadcast: { self: false } },
     });
 
     ch.on('broadcast', { event: 'pin_update' }, ({ payload }) => {
       if (payload && typeof payload === 'object' && 'name' in payload) {
-        upsertPin(payload as FamilyPin);
+        const incoming = payload as FamilyPin;
+        upsertPin({ ...incoming, isOnline: true });
       }
     }).subscribe();
 
     channelRef.current = ch;
     return () => {
+      active = false;
       supabase.removeChannel(ch);
     };
   }, []);
 
-  const broadcastPin = async (lat: number, lng: number, city?: string) => {
+  // 3. Render custom L.divIcon markers + glowing L.polyline connections
+  useEffect(() => {
+    const layer = layerRef.current;
+    if (!layer) return;
+    layer.clearLayers();
+
+    const onlinePins = pins.filter((p) => p.isOnline || Date.now() - p.updatedAt < 120000);
+    if (onlinePins.length > 1) {
+      const coords = onlinePins.map((p) => [p.lat, p.lng] as [number, number]);
+      L.polyline(coords, {
+        color: '#38bdf8',
+        weight: 7,
+        opacity: 0.28,
+      }).addTo(layer);
+      L.polyline(coords, {
+        color: '#22c55e',
+        weight: 3,
+        opacity: 0.9,
+        dashArray: '8 6',
+      }).addTo(layer);
+    }
+
+    for (const pin of pins) {
+      const isOnline = pin.isOnline || Date.now() - pin.updatedAt < 120000;
+      const safeName = escapeHtml(pin.name.slice(0, 14));
+      const safeEmoji = escapeHtml(pin.avatarEmoji || '🌟');
+      const avatarHtml = pin.avatarUrl
+        ? `<img src="${escapeHtml(pin.avatarUrl)}" alt="${safeName}" style="width:28px;height:28px;border-radius:9999px;object-fit:cover;border:2px solid #22c55e;" />`
+        : `<span style="width:28px;height:28px;border-radius:9999px;background:#163024;border:2px solid #22c55e;display:inline-flex;align-items:center;justify-content:center;font-size:15px;">${safeEmoji}</span>`;
+
+      const dotHtml = isOnline
+        ? `<span style="width:9px;height:9px;border-radius:9999px;background:#22c55e;border:1.5px solid #052e16;display:inline-block;flex-shrink:0;"></span>`
+        : '';
+
+      const icon = L.divIcon({
+        className: 'fp-leaflet-pin',
+        html: `
+          <div style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 4px;border-radius:9999px;background:rgba(11,11,15,0.92);border:2px solid ${
+            isOnline ? '#22c55e' : '#3f7e52'
+          };box-shadow:0 4px 14px rgba(0,0,0,0.45);white-space:nowrap;">
+            ${avatarHtml}
+            <span style="color:#f8fafc;font-weight:800;font-size:12px;">${safeName}</span>
+            ${dotHtml}
+          </div>
+        `,
+        iconSize: [140, 38],
+        iconAnchor: [70, 19],
+      });
+
+      const marker = L.marker([pin.lat, pin.lng], { icon });
+      marker.bindPopup(
+        `<strong>${safeName}</strong><br/>${
+          pin.city ? escapeHtml(pin.city) : `${pin.lat.toFixed(3)}, ${pin.lng.toFixed(3)}`
+        }<br/>${isOnline ? '🟢 Online now' : 'Recently seen'}`
+      );
+      marker.addTo(layer);
+    }
+  }, [pins]);
+
+  const broadcastAndSavePin = async (lat: number, lng: number, city?: string) => {
+    const avatarEmoji = localStorage.getItem('fp_avatar_emoji') || '🌟';
+    const avatarUrl = localStorage.getItem('fp_avatar_url') || undefined;
+    const now = Date.now();
+
     const pin: FamilyPin = {
       name: userName,
       lat,
       lng,
+      avatarEmoji,
+      avatarUrl,
+      isOnline: true,
       city,
-      updatedAt: Date.now(),
+      updatedAt: now,
     };
+
     upsertPin(pin);
+    mapRef.current?.flyTo([lat, lng], 11, { duration: 1.4 });
+
+    try {
+      await supabase.from('family_users').upsert(
+        {
+          name: userName,
+          lat,
+          lng,
+          last_seen: now,
+        },
+        { onConflict: 'name' }
+      );
+    } catch {}
+
     try {
       await channelRef.current?.send({
         type: 'broadcast',
@@ -93,6 +254,7 @@ export default function FamilyMapPage() {
         payload: pin,
       });
     } catch {}
+
     setStatus(`Connected ${userName}${city ? ` (${city})` : ''} on the Family World Map!`);
   };
 
@@ -100,7 +262,7 @@ export default function FamilyMapPage() {
     setStatus('');
     if (!navigator.geolocation) {
       setShowCityFallback(true);
-      setStatus('GPS not available — pick your city below!');
+      setStatus('GPS not available on this device — pick your city below!');
       return;
     }
 
@@ -109,32 +271,27 @@ export default function FamilyMapPage() {
       async (pos) => {
         setLocating(false);
         setShowCityFallback(false);
-        await broadcastPin(pos.coords.latitude, pos.coords.longitude);
+        await broadcastAndSavePin(pos.coords.latitude, pos.coords.longitude);
       },
       () => {
         setLocating(false);
         setShowCityFallback(true);
         setStatus('Location permission denied — pick your city below to drop your pin!');
       },
-      { enableHighAccuracy: false, timeout: 8000 }
+      { enableHighAccuracy: true, timeout: 8000 }
     );
   };
 
-  const projected = pins.map((p) => ({
-    ...p,
-    ...projectLatLng(p.lat, p.lng),
-  }));
-
   return (
-    <div className="space-y-6 pb-8">
+    <div className="space-y-5 pb-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-extrabold text-[#F4F4F6] flex items-center gap-2.5">
             <Compass className="w-7 h-7 text-[#22C55E]" />
-            Find & Connect Me (Family World Map)
+            Family World Map
           </h1>
           <p className="text-sm text-[#A1A1AA] mt-0.5">
-            Drop your glowing pin and see where everyone in the family is connected in real time.
+            Real interactive OpenStreetMap showing where everyone in the family is connected.
           </p>
         </div>
 
@@ -144,7 +301,11 @@ export default function FamilyMapPage() {
             disabled={locating}
             className="min-h-[52px] px-5 rounded-2xl bg-[#22C55E] text-black font-extrabold flex items-center gap-2 shadow-lg"
           >
-            {locating ? <RefreshCw className="w-5 h-5 animate-spin" /> : <MapPin className="w-5 h-5" />}
+            {locating ? (
+              <RefreshCw className="w-5 h-5 animate-spin" />
+            ) : (
+              <MapPin className="w-5 h-5" />
+            )}
             {locating ? 'Locating...' : 'Connect Me'}
           </button>
           <button
@@ -159,7 +320,7 @@ export default function FamilyMapPage() {
       {status && (
         <div className="rounded-xl bg-[#22C55E]/15 border border-[#22C55E]/30 px-4 py-3 text-sm text-[#22C55E] font-semibold flex items-center gap-2">
           <Sparkles className="w-5 h-5 flex-shrink-0" />
-          {status}
+          <span>{status}</span>
         </div>
       )}
 
@@ -171,7 +332,7 @@ export default function FamilyMapPage() {
               <button
                 key={c.label}
                 onClick={() => {
-                  broadcastPin(c.lat, c.lng, c.label);
+                  broadcastAndSavePin(c.lat, c.lng, c.label);
                   setShowCityFallback(false);
                 }}
                 className="min-h-[48px] px-4 rounded-xl bg-[#20202A] hover:bg-[#3B82F6] text-[#F4F4F6] text-sm font-bold transition-colors"
@@ -183,77 +344,9 @@ export default function FamilyMapPage() {
         </div>
       )}
 
-      {/* Game-Style SVG World Map */}
-      <div className="rounded-3xl bg-[#0B2D3F] border-2 border-[#3f7e52] overflow-hidden shadow-xl">
-        <svg viewBox="0 0 1000 500" className="w-full h-auto block select-none">
-          <defs>
-            <linearGradient id="fp-ocean" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#0f3d5e" />
-              <stop offset="100%" stopColor="#0a2940" />
-            </linearGradient>
-          </defs>
-          <rect width="1000" height="500" fill="url(#fp-ocean)" />
-
-          {/* Subtle latitude/longitude grid */}
-          {[100, 200, 300, 400].map((y) => (
-            <line key={`lat-${y}`} x1="0" y1={y} x2="1000" y2={y} stroke="#1e5b7a" strokeWidth="1" strokeDasharray="4 6" />
-          ))}
-          {[200, 400, 600, 800].map((x) => (
-            <line key={`lng-${x}`} x1={x} y1="0" x2={x} y2="500" stroke="#1e5b7a" strokeWidth="1" strokeDasharray="4 6" />
-          ))}
-
-          {/* Stylized Game Continents */}
-          {/* North America */}
-          <path d="M90,70 L240,60 L290,115 L255,185 L210,235 L165,215 L120,165 Z" fill="#228B4E" stroke="#4ade80" strokeWidth="2" />
-          {/* South America */}
-          <path d="M235,255 L315,275 L340,340 L295,435 L255,445 L240,355 Z" fill="#228B4E" stroke="#4ade80" strokeWidth="2" />
-          {/* Europe */}
-          <path d="M450,80 L560,70 L585,125 L520,155 L455,145 Z" fill="#228B4E" stroke="#4ade80" strokeWidth="2" />
-          {/* Africa */}
-          <path d="M460,175 L565,175 L605,255 L565,375 L505,390 L470,295 L445,230 Z" fill="#228B4E" stroke="#4ade80" strokeWidth="2" />
-          {/* Asia */}
-          <path d="M575,65 L830,85 L875,170 L810,255 L715,275 L645,220 L585,165 Z" fill="#228B4E" stroke="#4ade80" strokeWidth="2" />
-          {/* Australia */}
-          <path d="M775,320 L880,325 L905,390 L835,420 L775,380 Z" fill="#228B4E" stroke="#4ade80" strokeWidth="2" />
-
-          {/* Connecting lines between family pins */}
-          {projected.length > 1 &&
-            projected.slice(1).map((pin) => (
-              <line
-                key={`link-${pin.name}`}
-                x1={projected[0].x}
-                y1={projected[0].y}
-                x2={pin.x}
-                y2={pin.y}
-                stroke="#fbbf24"
-                strokeWidth="2.5"
-                strokeDasharray="6 6"
-                opacity="0.85"
-              />
-            ))}
-
-          {/* Glowing Pulsing Family Pins */}
-          {projected.map((pin) => (
-            <g key={pin.name} transform={`translate(${pin.x}, ${pin.y})`}>
-              <circle r="16" fill="#fbbf24" opacity="0.28">
-                <animate attributeName="r" values="10;22;10" dur="2.2s" repeatCount="indefinite" />
-                <animate attributeName="opacity" values="0.45;0.1;0.45" dur="2.2s" repeatCount="indefinite" />
-              </circle>
-              <circle r="8" fill="#fbbf24" stroke="#ffffff" strokeWidth="2.5" />
-              <rect x="-46" y="-34" width="92" height="22" rx="8" fill="#0B0B0F" opacity="0.9" />
-              <text
-                x="0"
-                y="-19"
-                textAnchor="middle"
-                fill="#f8fafc"
-                fontSize="12"
-                fontWeight="800"
-              >
-                {pin.name.slice(0, 12)}
-              </text>
-            </g>
-          ))}
-        </svg>
+      {/* Real Interactive Leaflet Map */}
+      <div className="rounded-3xl overflow-hidden border-2 border-[#3f7e52] shadow-xl bg-[#0B2D3F]">
+        <div ref={mapContainerRef} className="w-full h-[380px] sm:h-[460px] z-0" />
       </div>
 
       {/* Connected Members List */}
@@ -269,20 +362,39 @@ export default function FamilyMapPage() {
         ) : (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {pins.map((pin) => (
-              <div
+              <button
                 key={pin.name}
-                className="rounded-xl bg-[#0B0B0F] border border-[#272733] p-3.5 flex items-center justify-between gap-2"
+                onClick={() => mapRef.current?.flyTo([pin.lat, pin.lng], 11, { duration: 1.1 })}
+                className="rounded-xl bg-[#0B0B0F] border border-[#272733] hover:border-[#22C55E] p-3.5 flex items-center justify-between gap-2 text-left"
               >
-                <div>
-                  <p className="font-bold text-sm text-[#F4F4F6]">{pin.name}</p>
-                  <p className="text-xs text-[#A1A1AA]">
-                    {pin.city || `${pin.lat.toFixed(2)}, ${pin.lng.toFixed(2)}`}
-                  </p>
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {pin.avatarUrl ? (
+                    <img
+                      src={pin.avatarUrl}
+                      alt={pin.name}
+                      className="w-9 h-9 rounded-full object-cover border border-[#22C55E]"
+                    />
+                  ) : (
+                    <span className="w-9 h-9 rounded-full bg-[#163024] border border-[#22C55E] flex items-center justify-center text-base">
+                      {pin.avatarEmoji || '🌟'}
+                    </span>
+                  )}
+                  <div className="min-w-0">
+                    <p className="font-bold text-sm text-[#F4F4F6] truncate flex items-center gap-1.5">
+                      {pin.name}
+                      {pin.isOnline && (
+                        <span className="w-2 h-2 rounded-full bg-[#22C55E] inline-block" />
+                      )}
+                    </p>
+                    <p className="text-xs text-[#A1A1AA] truncate">
+                      {pin.city || `${pin.lat.toFixed(2)}, ${pin.lng.toFixed(2)}`}
+                    </p>
+                  </div>
                 </div>
-                <span className="text-[11px] font-bold text-[#22C55E]">
-                  {new Date(pin.updatedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                <span className="text-[11px] font-bold text-[#22C55E] flex-shrink-0">
+                  Locate →
                 </span>
-              </div>
+              </button>
             ))}
           </div>
         )}
