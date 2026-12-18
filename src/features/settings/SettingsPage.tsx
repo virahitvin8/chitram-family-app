@@ -9,6 +9,7 @@ import {
   Globe,
   CheckCircle2,
   Download,
+  Lock,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useProfileStore } from '../../store/useProfileStore';
@@ -18,6 +19,7 @@ import { getYouTubeApiKey, setCustomYouTubeApiKey } from '../../services/youtube
 import { getCustomIptvSources, saveCustomIptvSources } from '../../services/tvService';
 import { checkForOtaUpdate, getCurrentAppVersion, type OtaCheckResult } from '../../services/otaService';
 import { getTodayMinutes } from '../../services/screenTime';
+import ParentGate from '../../components/layout/ParentGate';
 
 export default function SettingsPage() {
   const { userName, setUserName, lang, setLang, notificationsEnabled, setNotificationsEnabled } =
@@ -34,6 +36,11 @@ export default function SettingsPage() {
   const [otaStatus, setOtaStatus] = useState<OtaCheckResult | null>(null);
   const [checkingOta, setCheckingOta] = useState(false);
   const [msg, setMsg] = useState('');
+  const [parentUnlocked, setParentUnlocked] = useState(false);
+  const [showParentGate, setShowParentGate] = useState(false);
+
+  const isKidProfile = activeBracket === 'little' || activeBracket === 'explorer';
+  const showParentControls = !isKidProfile || parentUnlocked;
 
   const allFamilyMembers = NGRK_FAMILIES.flatMap((f) => f.members);
 
@@ -120,7 +127,7 @@ export default function SettingsPage() {
               <button
                 key={member}
                 onClick={() => setUserName(member)}
-                className={`min-h-[44px] px-3.5 rounded-xl text-sm font-bold ${
+                className={`min-h-[48px] px-3.5 rounded-xl text-sm font-bold ${
                   userName.toLowerCase() === member.toLowerCase()
                     ? 'bg-[#E50914] text-white'
                     : 'bg-[#0B0B0F] text-[#A1A1AA] border border-[#272733]'
@@ -171,7 +178,7 @@ export default function SettingsPage() {
                     href={otaStatus.apkUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="min-h-[44px] px-4 rounded-xl bg-[#E50914] text-white font-bold text-xs flex items-center gap-1.5"
+                    className="min-h-[48px] px-4 rounded-xl bg-[#E50914] text-white font-bold text-xs flex items-center gap-1.5"
                   >
                     <Download className="w-4 h-4" />
                     Download APK
@@ -210,104 +217,139 @@ export default function SettingsPage() {
         </button>
       </section>
 
-      {/* Parent PIN */}
-      <section className="rounded-2xl bg-[#16161D] border border-[#272733] p-5 space-y-3">
-        <div className="flex items-center gap-2.5">
-          <Shield className="w-5 h-5 text-[#E50914]" />
-          <h2 className="font-bold text-[#F4F4F6]">Parent Lock PIN</h2>
-        </div>
-        <form onSubmit={handleSavePin} className="flex gap-2">
-          <input
-            type="password"
-            inputMode="numeric"
-            value={newPin}
-            onChange={(e) => setNewPin(e.target.value)}
-            placeholder={pinSaved ? 'Enter new 4+ digit PIN' : 'Set a 4+ digit Parent PIN'}
-            className="flex-1 min-h-[48px] px-4 rounded-xl bg-[#0B0B0F] border border-[#272733] text-[#F4F4F6]"
-          />
+      {!showParentControls ? (
+        <section className="rounded-2xl bg-[#16161D] border border-[#272733] p-5 flex items-center justify-between flex-wrap gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-2xl bg-[#E50914]/15 flex items-center justify-center">
+              <Lock className="w-6 h-6 text-[#E50914]" />
+            </div>
+            <div>
+              <h2 className="font-bold text-[#F4F4F6]">Parent Controls Locked</h2>
+              <p className="text-xs text-[#A1A1AA]">
+                Parent PIN, YouTube API key, and Custom IPTV playlists are protected in kid profiles.
+              </p>
+            </div>
+          </div>
           <button
-            type="submit"
-            className="min-h-[48px] px-5 rounded-xl bg-[#E50914] text-white font-bold"
+            onClick={() => setShowParentGate(true)}
+            className="min-h-[48px] px-5 rounded-xl bg-[#E50914] text-white font-bold text-sm flex items-center gap-2"
           >
-            Save PIN
+            <Lock className="w-4 h-4" />
+            Unlock Parent Controls
           </button>
-          {pinSaved && (
-            <button
-              type="button"
-              onClick={() => {
-                clearParentPin();
-                setPinSaved(false);
-                setMsg('Parent PIN cleared (math gate active).');
-              }}
-              className="min-h-[48px] px-4 rounded-xl bg-[#20202A] text-[#A1A1AA] font-semibold"
-            >
-              Reset
-            </button>
-          )}
-        </form>
-      </section>
+        </section>
+      ) : (
+        <>
+          {/* Parent PIN */}
+          <section className="rounded-2xl bg-[#16161D] border border-[#272733] p-5 space-y-3">
+            <div className="flex items-center gap-2.5">
+              <Shield className="w-5 h-5 text-[#E50914]" />
+              <h2 className="font-bold text-[#F4F4F6]">Parent Lock PIN</h2>
+            </div>
+            <form onSubmit={handleSavePin} className="flex gap-2">
+              <input
+                type="password"
+                inputMode="numeric"
+                value={newPin}
+                onChange={(e) => setNewPin(e.target.value)}
+                placeholder={pinSaved ? 'Enter new 4+ digit PIN' : 'Set a 4+ digit Parent PIN'}
+                className="flex-1 min-h-[48px] px-4 rounded-xl bg-[#0B0B0F] border border-[#272733] text-[#F4F4F6]"
+              />
+              <button
+                type="submit"
+                className="min-h-[48px] px-5 rounded-xl bg-[#E50914] text-white font-bold"
+              >
+                Save PIN
+              </button>
+              {pinSaved && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    clearParentPin();
+                    setPinSaved(false);
+                    setMsg('Parent PIN cleared (math gate active).');
+                  }}
+                  className="min-h-[48px] px-4 rounded-xl bg-[#20202A] text-[#A1A1AA] font-semibold"
+                >
+                  Reset
+                </button>
+              )}
+            </form>
+          </section>
 
-      {/* Custom YouTube API Key */}
-      <section className="rounded-2xl bg-[#16161D] border border-[#272733] p-5 space-y-3">
-        <div className="flex items-center gap-2.5">
-          <Key className="w-5 h-5 text-[#F59E0B]" />
-          <h2 className="font-bold text-[#F4F4F6]">Optional YouTube Data API v3 Key</h2>
-        </div>
-        <p className="text-xs text-[#A1A1AA]">
-          Stored only on this device in localStorage. Leave blank to use direct YouTube links and RSS feeds.
-        </p>
-        <div className="flex gap-2">
-          <input
-            type="password"
-            value={ytKey}
-            onChange={(e) => setYtKey(e.target.value)}
-            placeholder="AIza..."
-            className="flex-1 min-h-[48px] px-4 rounded-xl bg-[#0B0B0F] border border-[#272733] text-[#F4F4F6]"
-          />
-          <button
-            onClick={() => {
-              setCustomYouTubeApiKey(ytKey);
-              setMsg('YouTube API key saved locally.');
-            }}
-            className="min-h-[48px] px-5 rounded-xl bg-[#20202A] text-[#F4F4F6] font-bold"
-          >
-            Save
-          </button>
-        </div>
-      </section>
+          {/* Custom YouTube API Key */}
+          <section className="rounded-2xl bg-[#16161D] border border-[#272733] p-5 space-y-3">
+            <div className="flex items-center gap-2.5">
+              <Key className="w-5 h-5 text-[#F59E0B]" />
+              <h2 className="font-bold text-[#F4F4F6]">Optional YouTube Data API v3 Key</h2>
+            </div>
+            <p className="text-xs text-[#A1A1AA]">
+              Stored only on this device in localStorage. Leave blank to use direct YouTube links and RSS feeds.
+            </p>
+            <div className="flex gap-2">
+              <input
+                type="password"
+                value={ytKey}
+                onChange={(e) => setYtKey(e.target.value)}
+                placeholder="AIza..."
+                className="flex-1 min-h-[48px] px-4 rounded-xl bg-[#0B0B0F] border border-[#272733] text-[#F4F4F6]"
+              />
+              <button
+                onClick={() => {
+                  setCustomYouTubeApiKey(ytKey);
+                  setMsg('YouTube API key saved locally.');
+                }}
+                className="min-h-[48px] px-5 rounded-xl bg-[#20202A] text-[#F4F4F6] font-bold"
+              >
+                Save
+              </button>
+            </div>
+          </section>
 
-      {/* Custom IPTV M3U Playlists */}
-      <section className="rounded-2xl bg-[#16161D] border border-[#272733] p-5 space-y-3">
-        <div className="flex items-center gap-2.5">
-          <Tv className="w-5 h-5 text-[#3B82F6]" />
-          <h2 className="font-bold text-[#F4F4F6]">Custom Live TV M3U Playlists</h2>
-        </div>
-        <p className="text-xs text-[#A1A1AA]">
-          Stream availability is not guaranteed for public IPTV links. Adult/NSFW entries are stripped automatically.
-        </p>
-        <form onSubmit={handleAddM3u} className="grid sm:grid-cols-3 gap-2">
-          <input
-            type="text"
-            value={m3uName}
-            onChange={(e) => setM3uName(e.target.value)}
-            placeholder="Playlist name"
-            className="min-h-[48px] px-3 rounded-xl bg-[#0B0B0F] border border-[#272733] text-[#F4F4F6] text-sm"
-          />
-          <input
-            type="url"
-            value={m3uUrl}
-            onChange={(e) => setM3uUrl(e.target.value)}
-            placeholder="https://.../playlist.m3u8"
-            className="min-h-[48px] px-3 rounded-xl bg-[#0B0B0F] border border-[#272733] text-[#F4F4F6] text-sm"
-          />
-          <button
-            type="submit"
-            className="min-h-[48px] px-4 rounded-xl bg-[#3B82F6] text-white font-bold text-sm"
-          >
-            Add Playlist
-          </button>
-        </form>
-      </section>
+          {/* Custom IPTV M3U Playlists */}
+          <section className="rounded-2xl bg-[#16161D] border border-[#272733] p-5 space-y-3">
+            <div className="flex items-center gap-2.5">
+              <Tv className="w-5 h-5 text-[#3B82F6]" />
+              <h2 className="font-bold text-[#F4F4F6]">Custom Live TV M3U Playlists</h2>
+            </div>
+            <p className="text-xs text-[#A1A1AA]">
+              Stream availability is not guaranteed for public IPTV links. Adult/NSFW entries are stripped automatically.
+            </p>
+            <form onSubmit={handleAddM3u} className="grid sm:grid-cols-3 gap-2">
+              <input
+                type="text"
+                value={m3uName}
+                onChange={(e) => setM3uName(e.target.value)}
+                placeholder="Playlist name"
+                className="min-h-[48px] px-3 rounded-xl bg-[#0B0B0F] border border-[#272733] text-[#F4F4F6] text-sm"
+              />
+              <input
+                type="url"
+                value={m3uUrl}
+                onChange={(e) => setM3uUrl(e.target.value)}
+                placeholder="https://.../playlist.m3u8"
+                className="min-h-[48px] px-3 rounded-xl bg-[#0B0B0F] border border-[#272733] text-[#F4F4F6] text-sm"
+              />
+              <button
+                type="submit"
+                className="min-h-[48px] px-4 rounded-xl bg-[#3B82F6] text-white font-bold text-sm"
+              >
+                Add Playlist
+              </button>
+            </form>
+          </section>
+        </>
+      )}
+
+      <ParentGate
+        open={showParentGate}
+        title="Unlock Parent Controls"
+        onSuccess={() => {
+          setParentUnlocked(true);
+          setShowParentGate(false);
+        }}
+        onCancel={() => setShowParentGate(false)}
+      />
     </div>
   );
 }

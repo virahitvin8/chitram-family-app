@@ -44,7 +44,7 @@ export default function ChatPage() {
     pendingShareToChat,
     clearPendingShare,
     openWatchItem,
-    setActiveTab,
+    openTvChannel,
   } = useAppStore();
 
   const [activeChannelId, setActiveChannelId] = useState<string>(FAMILY_GROUP_ID);
@@ -215,7 +215,14 @@ export default function ChatPage() {
         downloadable: shared.sourceType === 'direct_video' || shared.sourceType === 'google_drive',
       });
     } else if (shared.kind === 'tv') {
-      setActiveTab('livetv');
+      openTvChannel({
+        id: shared.id,
+        name: shared.channelName || shared.title,
+        url: shared.url,
+        group: shared.category || 'General',
+        category: (shared.category as any) || 'General',
+        kidSafe: true,
+      });
     } else {
       window.open(shared.url, '_blank', 'noopener,noreferrer');
     }

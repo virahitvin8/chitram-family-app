@@ -130,28 +130,28 @@ export default function AppShell({ children, unreadChatCount }: AppShellProps) {
           <div className="flex items-center gap-1.5">
             <button
               onClick={() => setActiveTab('search')}
-              className="w-11 h-11 rounded-xl bg-[#16161D] flex items-center justify-center text-[#F4F4F6]"
+              className="w-12 h-12 rounded-xl bg-[#16161D] flex items-center justify-center text-[#F4F4F6]"
               aria-label="Search"
             >
               <Search className="w-5 h-5" />
             </button>
             <button
               onClick={() => setActiveTab('downloads')}
-              className="w-11 h-11 rounded-xl bg-[#16161D] flex items-center justify-center text-[#22C55E]"
+              className="w-12 h-12 rounded-xl bg-[#16161D] flex items-center justify-center text-[#22C55E]"
               aria-label="Downloads"
             >
               <Download className="w-5 h-5" />
             </button>
             <button
               onClick={() => setActiveTab('settings')}
-              className="w-11 h-11 rounded-xl bg-[#16161D] flex items-center justify-center text-[#A1A1AA]"
+              className="w-12 h-12 rounded-xl bg-[#16161D] flex items-center justify-center text-[#A1A1AA]"
               aria-label="Settings"
             >
               <Settings className="w-5 h-5" />
             </button>
             <button
               onClick={() => setShowProfilePicker(true)}
-              className="w-11 h-11 rounded-xl bg-[#16161D] border border-[#272733] flex items-center justify-center text-xl"
+              className="w-12 h-12 rounded-xl bg-[#16161D] border border-[#272733] flex items-center justify-center text-xl"
               aria-label="Switch Profile"
             >
               {profile.avatar}

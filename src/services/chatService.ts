@@ -12,6 +12,18 @@ export function buildDmChannelId(userA: string, userB: string): string {
   return `dm:${pair[0]}__${pair[1]}`;
 }
 
+export function isChannelForUser(channelId: string, userName: string): boolean {
+  const ch = channelId || FAMILY_GROUP_ID;
+  if (ch === FAMILY_GROUP_ID) return true;
+  if (ch.startsWith('dm:')) {
+    const normalized = userName.trim().toLowerCase();
+    if (!normalized) return false;
+    const participants = ch.slice(3).split('__');
+    return participants.includes(normalized);
+  }
+  return false;
+}
+
 export function getKnownFamilyMembers(): FamilyMemberDirectory[] {
   const list: FamilyMemberDirectory[] = [];
   for (const fam of NGRK_FAMILIES) {
@@ -167,6 +179,11 @@ export async function toggleChatReaction(
   } else {
     current[emoji] = Array.from(users);
   }
+
+  const local = readLocalMessages();
+  writeLocalMessages(
+    local.map((m) => (m.id === msg.id ? { ...m, reactions: current } : m))
+  );
 
   try {
     await supabase.from('chat_messages').update({ reactions: current }).eq('id', msg.id);

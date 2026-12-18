@@ -30,8 +30,25 @@ const DEFAULT_APK_URL =
 
 const APPLIED_OTA_VERSION_KEY = 'fp_applied_ota_version';
 
+function compareVersions(a: string, b: string): number {
+  const pa = a.replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const pb = b.replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const va = pa[i] ?? 0;
+    const vb = pb[i] ?? 0;
+    if (va > vb) return 1;
+    if (va < vb) return -1;
+  }
+  return 0;
+}
+
 export function getCurrentAppVersion(): string {
-  return localStorage.getItem(APPLIED_OTA_VERSION_KEY) || APP_VERSION;
+  const storedOta = localStorage.getItem(APPLIED_OTA_VERSION_KEY);
+  if (!storedOta || compareVersions(APP_VERSION, storedOta) >= 0) {
+    return APP_VERSION;
+  }
+  return storedOta;
 }
 
 export async function notifyAppReady(): Promise<void> {
@@ -104,8 +121,8 @@ export async function checkForOtaUpdate(autoApply = true): Promise<OtaCheckResul
         version: manifest.version,
       });
       if (downloaded?.id) {
-        localStorage.setItem(APPLIED_OTA_VERSION_KEY, manifest.version);
         await CapacitorUpdater.set({ id: downloaded.id });
+        localStorage.setItem(APPLIED_OTA_VERSION_KEY, manifest.version);
         return {
           currentVersion,
           latestVersion: manifest.version,

@@ -195,7 +195,7 @@ export default function VaultPage() {
               />
               <button
                 onClick={() => handleDelete(item.id)}
-                className="absolute top-2.5 right-14 opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity w-9 h-9 rounded-lg bg-black/75 text-[#A1A1AA] hover:text-[#E50914] flex items-center justify-center"
+                className="absolute top-2.5 right-14 opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity w-12 h-12 rounded-xl bg-black/75 text-[#A1A1AA] hover:text-[#E50914] flex items-center justify-center"
                 title="Remove from Vault"
                 aria-label="Remove from Vault"
               >

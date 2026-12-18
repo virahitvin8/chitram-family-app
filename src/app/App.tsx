@@ -15,6 +15,7 @@ import {
   FAMILY_GROUP_ID,
   fetchAllChatMessages,
   getLastReadMap,
+  isChannelForUser,
   triggerChatNotification,
 } from '../services/chatService';
 import { incrementTodayMinutes } from '../services/screenTime';
@@ -89,6 +90,7 @@ function FamilyPlayerRoot() {
       const lastRead = getLastReadMap();
       const unread = msgs.filter((m) => {
         const ch = m.channel_id || FAMILY_GROUP_ID;
+        if (!isChannelForUser(ch, userName)) return false;
         const lr = lastRead[ch] || 0;
         return m.timestamp > lr && m.sender_name.toLowerCase() !== userName.toLowerCase();
       }).length;
@@ -105,7 +107,11 @@ function FamilyPlayerRoot() {
         (payload) => {
           const msg = payload.new as ChatMessage;
           qc.invalidateQueries({ queryKey: ['chat-messages'] });
-          if (msg.sender_name?.toLowerCase() !== userName.toLowerCase()) {
+          const ch = msg.channel_id || FAMILY_GROUP_ID;
+          if (
+            isChannelForUser(ch, userName) &&
+            msg.sender_name?.toLowerCase() !== userName.toLowerCase()
+          ) {
             if (activeTab !== 'chat') {
               setUnreadChatCount((c) => c + 1);
               if (notificationsEnabled) {
@@ -115,6 +121,13 @@ function FamilyPlayerRoot() {
               }
             }
           }
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'chat_messages' },
+        () => {
+          qc.invalidateQueries({ queryKey: ['chat-messages'] });
         }
       )
       .subscribe();

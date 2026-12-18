@@ -115,8 +115,7 @@ export function parseM3uPlaylist(rawText: string, defaultLanguage = 'Global'): I
 
 export function filterChannelsForBracket(channels: IptvChannel[], bracket: AgeBracket): IptvChannel[] {
   if (bracket === 'little') {
-    const kidsOnly = channels.filter((c) => c.kidSafe || c.category === 'Kids');
-    return kidsOnly.length > 0 ? kidsOnly : channels.slice(0, 10);
+    return channels.filter((c) => c.kidSafe || c.category === 'Kids');
   }
   if (bracket === 'explorer') {
     return channels.filter(
