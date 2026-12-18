@@ -1,0 +1,128 @@
+/* FamilyPlayer — Grassy Island / Retro Cartoon Mobile-Game Theme */
+
+:root {
+  --fp-sky-top: #0f3d5e;
+  --fp-sky-mid: #145369;
+  --fp-grass-dark: #0f3a26;
+  --fp-grass-bright: #22c55e;
+  --fp-grass-hi: #4ade80;
+  --fp-wood: #7c4a1d;
+  --fp-wood-hi: #a9692d;
+  --fp-gold: #fbbf24;
+  --fp-gold-deep: #d97706;
+  --fp-card: #153129;
+  --fp-card-hi: #1d4438;
+  --fp-border: #3e7a4e;
+}
+
+body {
+  font-family: 'Nunito', system-ui, -apple-system, sans-serif;
+  background:
+    radial-gradient(circle at 18% 12%, rgba(56, 189, 248, 0.25), transparent 38%),
+    radial-gradient(circle at 82% 14%, rgba(251, 191, 36, 0.18), transparent 34%),
+    linear-gradient(180deg, #0c3554 0%, #10424f 38%, #0e3b2c 76%, #0b2d21 100%) fixed !important;
+  color: #f8fafc !important;
+}
+
+h1, h2, h3, button {
+  font-family: 'Fredoka', 'Nunito', system-ui, sans-serif;
+}
+
+/* Override dark flat surfaces with lush grassy-island cartoon cards */
+.bg-\[\#0B0B0F\],
+.bg-\[\#0B0B0F\]\/90,
+.bg-\[\#0B0B0F\]\/95 {
+  background-color: rgba(11, 45, 33, 0.88) !important;
+}
+
+.bg-\[\#111117\],
+.bg-\[\#111117\]\/95 {
+  background: linear-gradient(180deg, rgba(20, 62, 47, 0.96) 0%, rgba(12, 41, 31, 0.98) 100%) !important;
+}
+
+.bg-\[\#16161D\] {
+  background: linear-gradient(180deg, #1b4337 0%, #14332a 100%) !important;
+  box-shadow: 0 5px 0 rgba(7, 25, 19, 0.72), inset 0 1px 0 rgba(134, 239, 172, 0.18);
+}
+
+.bg-\[\#20202A\] {
+  background: linear-gradient(180deg, #255748 0%, #1b4236 100%) !important;
+  box-shadow: 0 4px 0 rgba(8, 28, 21, 0.65), inset 0 1px 0 rgba(167, 243, 208, 0.22);
+}
+
+.border-\[\#272733\] {
+  border-color: #3f7e52 !important;
+}
+
+/* Playful chunky cartoon buttons */
+button, a[class*="rounded-"] {
+  transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.14s ease, filter 0.14s ease;
+}
+
+button:active:not(:disabled) {
+  transform: translateY(2px) scale(0.97);
+}
+
+.bg-\[\#E50914\] {
+  background: linear-gradient(180deg, #fb7185 0%, #e11d48 52%, #be123c 100%) !important;
+  box-shadow: 0 4px 0 #881337, inset 0 2px 0 rgba(255, 255, 255, 0.35);
+}
+
+.bg-\[\#22C55E\] {
+  background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%) !important;
+  box-shadow: 0 4px 0 #14532d, inset 0 2px 0 rgba(255, 255, 255, 0.4);
+}
+
+.bg-\[\#3B82F6\] {
+  background: linear-gradient(180deg, #38bdf8 0%, #2563eb 100%) !important;
+  box-shadow: 0 4px 0 #1e3a8a, inset 0 2px 0 rgba(255, 255, 255, 0.38);
+}
+
+.bg-\[\#F59E0B\] {
+  background: linear-gradient(180deg, #fde047 0%, #f59e0b 100%) !important;
+  box-shadow: 0 4px 0 #92400e, inset 0 2px 0 rgba(255, 255, 255, 0.45);
+}
+
+/* Text readability */
+.text-\[\#A1A1AA\] {
+  color: #b7e4c7 !important;
+}
+
+.text-\[\#F4F4F6\] {
+  color: #f8fafc !important;
+}
+
+/* Animations (respects prefers-reduced-motion) */
+@keyframes fp-float {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-9px); }
+}
+
+@keyframes fp-cloud-drift {
+  0% { transform: translateX(-18px); }
+  50% { transform: translateX(18px); }
+  100% { transform: translateX(-18px); }
+}
+
+@keyframes fp-pop-in {
+  0% { transform: scale(0.92); opacity: 0; }
+  100% { transform: scale(1); opacity: 1; }
+}
+
+.fp-float {
+  animation: fp-float 3.4s ease-in-out infinite;
+}
+
+.fp-cloud {
+  animation: fp-cloud-drift 8s ease-in-out infinite;
+}
+
+.fp-pop {
+  animation: fp-pop-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fp-float, .fp-cloud, .fp-pop {
+    animation: none !important;
+  }
+}
