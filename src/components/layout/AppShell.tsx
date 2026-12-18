@@ -12,9 +12,9 @@ import {
   Cast,
   ShieldCheck,
   BookOpen,
+  MapPin,
 } from 'lucide-react';
 import { useAppStore, type AppTab } from '../../store/useAppStore';
-import { useProfileStore } from '../../store/useProfileStore';
 import { UI_STRINGS } from '../../i18n/strings';
 
 interface AppShellProps {
@@ -24,18 +24,14 @@ interface AppShellProps {
 
 export default function AppShell({ children, unreadChatCount }: AppShellProps) {
   const { activeTab, setActiveTab, lang } = useAppStore();
-  const { activeBracket, setShowProfilePicker, getActiveProfile } = useProfileStore();
-  const profile = getActiveProfile();
   const t = UI_STRINGS[lang];
 
   const navItems: { id: AppTab; label: string; icon: typeof Home; badge?: number }[] = [
     { id: 'home', label: t.home, icon: Home },
     { id: 'livetv', label: t.liveTv, icon: Tv },
-    { id: 'shorts', label: t.shorts, icon: PlaySquare },
-    ...(activeBracket !== 'little'
-      ? [{ id: 'chat' as AppTab, label: t.chat, icon: MessageCircle, badge: unreadChatCount }]
-      : []),
-    { id: 'hub', label: t.hub, icon: Compass },
+    { id: 'youtube', label: 'YouTube', icon: PlaySquare },
+    { id: 'chat', label: t.chat, icon: MessageCircle, badge: unreadChatCount },
+    { id: 'funhub', label: 'Fun Hub', icon: Compass },
     { id: 'vault', label: t.vault, icon: Film },
   ];
 
@@ -86,6 +82,17 @@ export default function AppShell({ children, unreadChatCount }: AppShellProps) {
         </div>
 
         <div className="space-y-2">
+          <button
+            onClick={() => setActiveTab('map')}
+            className={`w-full min-h-[48px] px-3 rounded-2xl flex items-center gap-3 font-bold text-sm ${
+              activeTab === 'map'
+                ? 'bg-[#22C55E] text-black'
+                : 'text-[#A1A1AA] hover:bg-[#16161D]'
+            }`}
+          >
+            <MapPin className="w-5 h-5 flex-shrink-0" />
+            <span className="hidden lg:inline">Map</span>
+          </button>
           <button
             onClick={() => setActiveTab('tvconnect')}
             className={`w-full min-h-[48px] px-3 rounded-2xl flex items-center gap-3 font-bold text-sm ${
@@ -141,20 +148,13 @@ export default function AppShell({ children, unreadChatCount }: AppShellProps) {
             <Settings className="w-5 h-5 flex-shrink-0" />
             <span className="hidden lg:inline">{t.settings}</span>
           </button>
-          <button
-            onClick={() => setShowProfilePicker(true)}
-            className="w-full min-h-[52px] px-3 rounded-2xl bg-[#16161D] border border-[#272733] flex items-center gap-3 hover:border-[#3f3f52]"
-          >
-            <span className="text-2xl">{profile.avatar}</span>
-            <span className="hidden lg:block text-xs font-bold truncate">{profile.name}</span>
-          </button>
         </div>
       </aside>
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
         {/* Top Mobile Header */}
-        <header className="md:hidden sticky top-0 z-30 bg-[#0B0B0F]/90 backdrop-blur-md border-b border-[#272733] px-4 py-2.5 flex items-center justify-between">
+        <header className="md:hidden sticky top-0 z-30 bg-[#0B0B0F] border-b border-[#272733] px-4 py-2.5 flex items-center justify-between">
           <button
             onClick={() => setActiveTab('home')}
             className="flex items-center gap-2.5"
@@ -168,6 +168,13 @@ export default function AppShell({ children, unreadChatCount }: AppShellProps) {
           </button>
 
           <div className="flex items-center gap-1">
+            <button
+              onClick={() => setActiveTab('map')}
+              className="w-12 h-12 rounded-xl bg-[#16161D] flex items-center justify-center text-[#22C55E]"
+              aria-label="Family Map"
+            >
+              <MapPin className="w-5 h-5" />
+            </button>
             <button
               onClick={() => setActiveTab('tvconnect')}
               className="w-12 h-12 rounded-xl bg-[#16161D] flex items-center justify-center text-[#3B82F6]"
@@ -203,13 +210,6 @@ export default function AppShell({ children, unreadChatCount }: AppShellProps) {
             >
               <Settings className="w-5 h-5" />
             </button>
-            <button
-              onClick={() => setShowProfilePicker(true)}
-              className="w-12 h-12 rounded-xl bg-[#16161D] border border-[#272733] flex items-center justify-center text-xl"
-              aria-label="Switch Profile"
-            >
-              {profile.avatar}
-            </button>
           </div>
         </header>
 
@@ -218,7 +218,7 @@ export default function AppShell({ children, unreadChatCount }: AppShellProps) {
         </main>
 
         {/* Mobile Bottom Navigation */}
-        <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-[#111117]/95 backdrop-blur-lg border-t border-[#272733] px-1 py-1.5 flex items-center justify-around">
+        <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-[#111117] border-t border-[#272733] px-1 py-1.5 flex items-center justify-around">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;

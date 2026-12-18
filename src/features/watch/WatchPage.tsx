@@ -39,12 +39,25 @@ export default function WatchPage() {
     );
   }
 
+  const isDownloadable =
+    activeWatchItem.downloadable ||
+    activeWatchItem.sourceType === 'direct_video' ||
+    activeWatchItem.sourceType === 'google_drive';
+
   const handleDownload = async () => {
     setDownloading(true);
     setStatusMsg('');
-    const res = await downloadMediaItem(activeWatchItem);
-    setStatusMsg(res.message);
-    setDownloading(false);
+    try {
+      const res = await downloadMediaItem(activeWatchItem);
+      setStatusMsg(res.message);
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  const handleWatch = () => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    document.querySelector('video')?.play().catch(() => {});
   };
 
   const handleSaveToVault = async () => {
@@ -87,7 +100,7 @@ export default function WatchPage() {
         {/* Primary Action Buttons (>= 56px height) */}
         <div className="flex flex-wrap gap-3 pt-1">
           <button
-            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+            onClick={handleWatch}
             className="min-h-[56px] px-5 rounded-2xl bg-[#E50914] text-white font-bold flex items-center gap-2"
           >
             <Play className="w-5 h-5 fill-current" />
@@ -96,14 +109,14 @@ export default function WatchPage() {
 
           <button
             onClick={handleDownload}
-            disabled={!activeWatchItem.downloadable || downloading}
+            disabled={!isDownloadable || downloading}
             className={`min-h-[56px] px-5 rounded-2xl font-bold flex items-center gap-2 transition-colors ${
-              activeWatchItem.downloadable
+              isDownloadable
                 ? 'bg-[#22C55E] text-black hover:bg-[#1eb053]'
                 : 'bg-[#20202A] text-[#A1A1AA] opacity-70 cursor-not-allowed'
             }`}
             title={
-              activeWatchItem.downloadable
+              isDownloadable
                 ? 'Download file to device'
                 : 'Downloads disabled for YouTube/HLS streams'
             }
@@ -152,7 +165,7 @@ export default function WatchPage() {
           )}
         </div>
 
-        {!activeWatchItem.downloadable && (
+        {!isDownloadable && (
           <div className="flex items-center gap-2 text-xs text-[#A1A1AA] pt-1">
             <Info className="w-4 h-4 text-[#A1A1AA]" />
             <span>

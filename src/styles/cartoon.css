@@ -20,7 +20,7 @@ body {
   background:
     radial-gradient(circle at 18% 12%, rgba(56, 189, 248, 0.25), transparent 38%),
     radial-gradient(circle at 82% 14%, rgba(251, 191, 36, 0.18), transparent 34%),
-    linear-gradient(180deg, #0c3554 0%, #10424f 38%, #0e3b2c 76%, #0b2d21 100%) fixed !important;
+    linear-gradient(180deg, #0c3554 0%, #10424f 38%, #0e3b2c 76%, #0b2d21 100%) !important;
   color: #f8fafc !important;
 }
 
@@ -42,12 +42,10 @@ h1, h2, h3, button {
 
 .bg-\[\#16161D\] {
   background: linear-gradient(180deg, #1b4337 0%, #14332a 100%) !important;
-  box-shadow: 0 5px 0 rgba(7, 25, 19, 0.72), inset 0 1px 0 rgba(134, 239, 172, 0.18);
 }
 
 .bg-\[\#20202A\] {
   background: linear-gradient(180deg, #255748 0%, #1b4236 100%) !important;
-  box-shadow: 0 4px 0 rgba(8, 28, 21, 0.65), inset 0 1px 0 rgba(167, 243, 208, 0.22);
 }
 
 .border-\[\#272733\] {
@@ -110,11 +108,11 @@ button:active:not(:disabled) {
 }
 
 .fp-float {
-  animation: fp-float 3.4s ease-in-out infinite;
+  animation: none;
 }
 
 .fp-cloud {
-  animation: fp-cloud-drift 8s ease-in-out infinite;
+  animation: none;
 }
 
 .fp-pop {

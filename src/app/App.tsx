@@ -1,11 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { QueryClientProvider, useQueryClient } from '@tanstack/react-query';
 import { App as CapApp } from '@capacitor/app';
 import { MessageCircle, Download, X, Megaphone } from 'lucide-react';
 import { queryClient } from '../lib/queryClient';
 import { supabase, ensureAnonymousAuth } from '../lib/supabase';
 import { useAppStore } from '../store/useAppStore';
-import { useProfileStore } from '../store/useProfileStore';
 import {
   checkForOtaUpdate,
   notifyAppReady,
@@ -23,19 +22,18 @@ import {
   getOrCreateTvDisplayCode,
   subscribeToTvChannel,
 } from '../services/tvCastService';
-import { incrementTodayMinutes } from '../services/screenTime';
 import type { ChatMessage } from '../types/chat';
 
 import ErrorBoundary from './ErrorBoundary';
 import AppShell from '../components/layout/AppShell';
-import ProfilePickerModal from '../components/layout/ProfilePickerModal';
 import NameOnboardingModal, { isUserOnboarded } from '../components/layout/NameOnboardingModal';
 import HomePage from '../features/home/HomePage';
 import LiveTvPage from '../features/tv/LiveTvPage';
-import ShortsPage from '../features/shorts/ShortsPage';
+import YouTubePage from '../features/youtube/YouTubePage';
 import ChatPage from '../features/chat/ChatPage';
-import HubPage from '../features/hub/HubPage';
+import FunHubPage from '../features/hub/FunHubPage';
 import VaultPage from '../features/vault/VaultPage';
+import FamilyMapPage from '../features/map/FamilyMapPage';
 import TvConnectPage from '../features/tvconnect/TvConnectPage';
 import AdminDashboardPage from '../features/admin/AdminDashboardPage';
 import HowItWorksPage from '../features/guide/HowItWorksPage';
@@ -47,13 +45,13 @@ import SettingsPage from '../features/settings/SettingsPage';
 function FamilyPlayerRoot() {
   const qc = useQueryClient();
   const { activeTab, setActiveTab, userName, notificationsEnabled, tvModeActive, openWatchItem, openTvChannel } = useAppStore();
-  const { activeBracket } = useProfileStore();
 
   const [onboarded, setOnboarded] = useState(isUserOnboarded);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [chatToast, setChatToast] = useState<ChatMessage | null>(null);
   const [otaBanner, setOtaBanner] = useState<OtaCheckResult | null>(null);
   const [announcement, setAnnouncement] = useState('');
+  const lastOtaCheckRef = useRef(0);
 
   // 1. Initialize anonymous Supabase auth + notify Capgo OTA ready + check OTA updates + load announcement
   useEffect(() => {
@@ -76,6 +74,7 @@ function FamilyPlayerRoot() {
       );
 
     const runOtaCheck = async () => {
+      lastOtaCheckRef.current = Date.now();
       const res = await checkForOtaUpdate(true);
       if (res.updateAvailable && !res.appliedOta) {
         setOtaBanner(res);
@@ -87,7 +86,13 @@ function FamilyPlayerRoot() {
 
     let listenerHandle: { remove: () => Promise<void> } | null = null;
     CapApp.addListener('appStateChange', ({ isActive }) => {
-      if (isActive) runOtaCheck();
+      if (!isActive) {
+        document.querySelectorAll('video').forEach((v) => v.pause());
+        return;
+      }
+      if (Date.now() - lastOtaCheckRef.current >= 30 * 60 * 1000) {
+        runOtaCheck();
+      }
     })
       .then((h) => {
         listenerHandle = h;
@@ -99,16 +104,6 @@ function FamilyPlayerRoot() {
     };
   }, []);
 
-  // 2. Screen time minute ticker
-  useEffect(() => {
-    const id = window.setInterval(() => {
-      if (!document.hidden) {
-        incrementTodayMinutes(activeBracket, 1);
-      }
-    }, 60000);
-    return () => window.clearInterval(id);
-  }, [activeBracket]);
-
   // 2.5 TV Mode Realtime Remote Control Listener (6-digit pairing code)
   useEffect(() => {
     if (!tvModeActive) return;
@@ -119,7 +114,9 @@ function FamilyPlayerRoot() {
       } else if (cmd.type === 'cast_tv') {
         openTvChannel(cmd.channel);
       } else if (cmd.type === 'nav') {
-        setActiveTab(cmd.tab);
+        const mappedTab =
+          cmd.tab === 'hub' ? 'funhub' : cmd.tab === 'shorts' ? 'youtube' : cmd.tab;
+        setActiveTab(mappedTab);
       } else if (cmd.type === 'remote') {
         if (cmd.action === 'home') setActiveTab('home');
         if (cmd.action === 'back') setActiveTab('home');
@@ -204,14 +201,16 @@ function FamilyPlayerRoot() {
         return <HomePage />;
       case 'livetv':
         return <LiveTvPage />;
-      case 'shorts':
-        return <ShortsPage />;
+      case 'youtube':
+        return <YouTubePage />;
       case 'chat':
         return <ChatPage />;
-      case 'hub':
-        return <HubPage />;
+      case 'funhub':
+        return <FunHubPage />;
       case 'vault':
         return <VaultPage />;
+      case 'map':
+        return <FamilyMapPage />;
       case 'tvconnect':
         return <TvConnectPage />;
       case 'admin':
@@ -252,7 +251,6 @@ function FamilyPlayerRoot() {
       )}
 
       <AppShell unreadChatCount={unreadChatCount}>{renderPage()}</AppShell>
-      <ProfilePickerModal />
 
       {/* OTA Update Banner */}
       {otaBanner && (

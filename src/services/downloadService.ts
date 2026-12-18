@@ -1,5 +1,4 @@
 import { Capacitor } from '@capacitor/core';
-import { Filesystem, Directory } from '@capacitor/filesystem';
 import type { MediaItem } from '../types/media';
 import { normalizeMediaLink } from './linkNormalizer';
 
@@ -33,25 +32,29 @@ export async function downloadMediaItem(
   item: MediaItem,
   onProgress?: (pct: number) => void
 ): Promise<{ ok: boolean; message: string }> {
-  if (!item.downloadable) {
+  let normalized;
+  try {
+    normalized = normalizeMediaLink(item.sourceUrl);
+  } catch {}
+
+  const isDownloadable =
+    item.downloadable ||
+    item.sourceType === 'direct_video' ||
+    item.sourceType === 'google_drive' ||
+    Boolean(normalized?.downloadable);
+
+  if (!isDownloadable) {
     return {
       ok: false,
       message: 'Downloads are only available for direct Family Vault files and Google Drive items.',
     };
   }
 
-  let downloadUrl = item.sourceUrl;
-  try {
-    const normalized = normalizeMediaLink(item.sourceUrl);
-    if (normalized.downloadUrl) {
-      downloadUrl = normalized.downloadUrl;
-    }
-  } catch {}
-
+  const downloadUrl = normalized?.downloadUrl || item.sourceUrl;
   const safeName = `${item.title.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 40)}.mp4`;
 
   // Google Drive files >100MB need browser/Drive virus scan confirmation
-  if (item.sourceType === 'google_drive') {
+  if (item.sourceType === 'google_drive' || normalized?.sourceType === 'google_drive') {
     window.open(downloadUrl, '_blank', 'noopener,noreferrer');
     const entry: DownloadedEntry = {
       id: item.id,
@@ -67,46 +70,29 @@ export async function downloadMediaItem(
   }
 
   if (Capacitor.isNativePlatform()) {
-    try {
-      onProgress?.(10);
-      const res = await fetch(downloadUrl);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const blob = await res.blob();
-      onProgress?.(70);
-      const base64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onloadend = () => {
-          const result = String(reader.result || '');
-          resolve(result.split(',')[1] || '');
-        };
-        reader.onerror = reject;
-        reader.readAsDataURL(blob);
-      });
-      await Filesystem.writeFile({
-        path: `FamilyPlayer/${safeName}`,
-        data: base64,
-        directory: Directory.Documents,
-        recursive: true,
-      });
-      onProgress?.(100);
-
-      const entry: DownloadedEntry = {
-        id: item.id,
-        title: item.title,
-        sourceUrl: downloadUrl,
-        fileName: safeName,
-        savedAt: Date.now(),
-        sizeBytes: blob.size,
-        location: 'device',
-      };
-      const prev = getDownloadedEntries().filter((d) => d.id !== item.id);
-      localStorage.setItem(DOWNLOADS_LS_KEY, JSON.stringify([entry, ...prev]));
-      return { ok: true, message: `Saved to Documents/FamilyPlayer/${safeName}` };
-    } catch {
-      // Fallback to external browser download for huge files
-      window.open(downloadUrl, '_blank', 'noopener,noreferrer');
-      return { ok: true, message: 'Started download via system browser.' };
+    onProgress?.(100);
+    const opened = window.open(downloadUrl, '_system');
+    if (!opened) {
+      const a = document.createElement('a');
+      a.href = downloadUrl;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
     }
+
+    const entry: DownloadedEntry = {
+      id: item.id,
+      title: item.title,
+      sourceUrl: downloadUrl,
+      fileName: safeName,
+      savedAt: Date.now(),
+      location: 'device',
+    };
+    const prev = getDownloadedEntries().filter((d) => d.id !== item.id);
+    localStorage.setItem(DOWNLOADS_LS_KEY, JSON.stringify([entry, ...prev]));
+    return { ok: true, message: 'Started download in system browser / Download Manager.' };
   }
 
   // Web / PWA direct anchor download

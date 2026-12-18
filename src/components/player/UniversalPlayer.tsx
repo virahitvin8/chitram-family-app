@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { MediaPlayer, MediaProvider, Poster } from '@vidstack/react';
 import { DefaultVideoLayout, defaultLayoutIcons } from '@vidstack/react/player/layouts/default';
 import '@vidstack/react/player/styles/default/theme.css';
@@ -20,6 +20,7 @@ export default function UniversalPlayer({
   onTimeUpdate,
 }: UniversalPlayerProps) {
   const lastSavedRef = useRef(0);
+  const [useNativeFallback, setUseNativeFallback] = useState(false);
 
   let normalized;
   try {
@@ -35,7 +36,8 @@ export default function UniversalPlayer({
 
   useEffect(() => {
     lastSavedRef.current = 0;
-  }, [item.id]);
+    setUseNativeFallback(false);
+  }, [item.id, item.sourceUrl]);
 
   // Google Drive uses official /preview iframe
   if (normalized.sourceType === 'google_drive') {
@@ -75,6 +77,36 @@ export default function UniversalPlayer({
       ? (`youtube/${normalized.externalId}` as const)
       : normalized.streamUrl;
 
+  if (useNativeFallback) {
+    return (
+      <div className="relative w-full aspect-video bg-black rounded-2xl overflow-hidden border border-[#272733]">
+        <video
+          controls
+          autoPlay={autoPlay}
+          playsInline
+          poster={item.thumbnailUrl}
+          src={normalized.streamUrl}
+          className="w-full h-full object-contain"
+          onLoadedMetadata={(e) => {
+            if (startTime > 5) {
+              e.currentTarget.currentTime = startTime;
+            }
+          }}
+          onTimeUpdate={(e) => {
+            const sec = e.currentTarget.currentTime;
+            const dur = Number.isFinite(e.currentTarget.duration)
+              ? e.currentTarget.duration
+              : undefined;
+            if (onTimeUpdate && sec - lastSavedRef.current >= 10) {
+              lastSavedRef.current = sec;
+              onTimeUpdate(sec, dur);
+            }
+          }}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="relative w-full aspect-video bg-black rounded-2xl overflow-hidden border border-[#272733]">
       <MediaPlayer
@@ -83,8 +115,10 @@ export default function UniversalPlayer({
         autoPlay={autoPlay}
         currentTime={startTime > 5 ? startTime : undefined}
         playsInline
-        crossOrigin
         className="w-full h-full"
+        onError={() => {
+          setUseNativeFallback(true);
+        }}
         onTimeUpdate={(detail) => {
           const sec = detail.currentTime;
           if (onTimeUpdate && sec - lastSavedRef.current >= 10) {

@@ -6,10 +6,11 @@ import type { SharedMediaPayload } from '../types/chat';
 export type AppTab =
   | 'home'
   | 'livetv'
-  | 'shorts'
+  | 'youtube'
   | 'chat'
-  | 'hub'
+  | 'funhub'
   | 'vault'
+  | 'map'
   | 'tvconnect'
   | 'admin'
   | 'guide'

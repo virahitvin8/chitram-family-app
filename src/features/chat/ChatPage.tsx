@@ -14,7 +14,12 @@ import {
   X,
   Search,
   Mic,
+  MicOff,
   Square,
+  Phone,
+  PhoneOff,
+  Video,
+  VideoOff,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useAppStore } from '../../store/useAppStore';
@@ -30,6 +35,11 @@ import {
   toggleChatReaction,
 } from '../../services/chatService';
 import { fetchVaultItems } from '../../services/vaultService';
+import {
+  WebRtcCallClient,
+  type CallMediaType,
+  type IncomingCallOffer,
+} from '../../services/webrtcService';
 import { getFamilyColorHex } from '../../app/constants';
 import type { ChatMessage, ChatThread, SharedMediaPayload } from '../../types/chat';
 
@@ -61,6 +71,22 @@ export default function ChatPage() {
   const [micError, setMicError] = useState('');
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
+
+  const [incomingCall, setIncomingCall] = useState<IncomingCallOffer | null>(null);
+  const [activeCall, setActiveCall] = useState<{
+    mediaType: CallMediaType;
+    peerLabel: string;
+    connected: boolean;
+  } | null>(null);
+  const [callMuted, setCallMuted] = useState(false);
+  const [cameraOff, setCameraOff] = useState(false);
+  const [callStatusMsg, setCallStatusMsg] = useState('');
+  const callClientRef = useRef<WebRtcCallClient | null>(null);
+  const localStreamRef = useRef<MediaStream | null>(null);
+  const remoteStreamRef = useRef<MediaStream | null>(null);
+  const localVideoRef = useRef<HTMLVideoElement | null>(null);
+  const remoteVideoRef = useRef<HTMLVideoElement | null>(null);
+  const remoteAudioRef = useRef<HTMLAudioElement | null>(null);
 
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -157,6 +183,124 @@ export default function ChatPage() {
   }, [messages, members, userName, activeChannelId, searchTerm]);
 
   const activeThread = threads.find((t) => t.id === activeChannelId) || threads[0];
+
+  useEffect(() => {
+    const client = new WebRtcCallClient(activeChannelId, userName, {
+      onIncomingOffer: (offer) => {
+        setIncomingCall(offer);
+      },
+      onRemoteStream: (stream) => {
+        remoteStreamRef.current = stream;
+        if (remoteVideoRef.current) {
+          remoteVideoRef.current.srcObject = stream;
+        }
+        if (remoteAudioRef.current) {
+          remoteAudioRef.current.srcObject = stream;
+        }
+      },
+      onCallConnected: () => {
+        setActiveCall((prev) => (prev ? { ...prev, connected: true } : prev));
+      },
+      onCallEnded: (reason) => {
+        localStreamRef.current = null;
+        remoteStreamRef.current = null;
+        setActiveCall(null);
+        setIncomingCall(null);
+        setCallMuted(false);
+        setCameraOff(false);
+        if (reason) setCallStatusMsg(reason);
+      },
+      onError: (msg) => {
+        localStreamRef.current = null;
+        remoteStreamRef.current = null;
+        setActiveCall(null);
+        setIncomingCall(null);
+        setCallStatusMsg(msg);
+      },
+    });
+    callClientRef.current = client;
+
+    return () => {
+      client.destroy();
+      callClientRef.current = null;
+    };
+  }, [activeChannelId, userName]);
+
+  useEffect(() => {
+    if (!activeCall) return;
+    if (localVideoRef.current && localStreamRef.current) {
+      localVideoRef.current.srcObject = localStreamRef.current;
+    }
+    if (remoteVideoRef.current && remoteStreamRef.current) {
+      remoteVideoRef.current.srcObject = remoteStreamRef.current;
+    }
+    if (remoteAudioRef.current && remoteStreamRef.current) {
+      remoteAudioRef.current.srcObject = remoteStreamRef.current;
+    }
+  }, [activeCall]);
+
+  const handleStartCall = async (mediaType: CallMediaType) => {
+    if (!callClientRef.current) return;
+    setCallStatusMsg('');
+    try {
+      const stream = await callClientRef.current.startCall(mediaType);
+      localStreamRef.current = stream;
+      setCallMuted(false);
+      setCameraOff(false);
+      setActiveCall({
+        mediaType,
+        peerLabel: activeThread?.title || 'Family Call',
+        connected: false,
+      });
+    } catch (err: any) {
+      setCallStatusMsg(err?.message || 'Unable to access microphone/camera.');
+    }
+  };
+
+  const handleAcceptCall = async () => {
+    if (!callClientRef.current || !incomingCall) return;
+    setCallStatusMsg('');
+    try {
+      const stream = await callClientRef.current.acceptCall(incomingCall);
+      localStreamRef.current = stream;
+      setCallMuted(false);
+      setCameraOff(false);
+      setActiveCall({
+        mediaType: incomingCall.mediaType,
+        peerLabel: incomingCall.from,
+        connected: true,
+      });
+      setIncomingCall(null);
+    } catch (err: any) {
+      setCallStatusMsg(err?.message || 'Unable to accept call.');
+      setIncomingCall(null);
+    }
+  };
+
+  const handleDeclineCall = async () => {
+    if (!callClientRef.current || !incomingCall) return;
+    await callClientRef.current.rejectCall(incomingCall.callId);
+    setIncomingCall(null);
+  };
+
+  const handleEndCall = async () => {
+    await callClientRef.current?.endCall();
+    localStreamRef.current = null;
+    remoteStreamRef.current = null;
+    setActiveCall(null);
+    setCallMuted(false);
+    setCameraOff(false);
+  };
+
+  const handleToggleMute = () => {
+    if (!callClientRef.current) return;
+    setCallMuted(callClientRef.current.toggleMute());
+  };
+
+  const handleToggleCamera = () => {
+    if (!callClientRef.current) return;
+    setCameraOff(callClientRef.current.toggleCamera());
+  };
 
   const handleSelectThread = (id: string) => {
     setActiveChannelId(id);
@@ -407,7 +551,65 @@ export default function ChatPage() {
             <h2 className="font-extrabold text-[#F4F4F6] truncate">{activeThread?.title}</h2>
             <p className="text-xs text-[#22C55E]">{activeThread?.subtitle} • Live</p>
           </div>
+          <div className="flex items-center gap-2 flex-shrink-0">
+            <button
+              onClick={() => handleStartCall('audio')}
+              disabled={!!activeCall}
+              className="min-w-[48px] min-h-[48px] rounded-xl bg-[#20202A] hover:bg-[#22C55E]/20 text-[#22C55E] disabled:opacity-40 flex items-center justify-center transition-colors"
+              aria-label="Audio Call"
+              title="Audio Call"
+            >
+              <Phone className="w-5 h-5" />
+            </button>
+            <button
+              onClick={() => handleStartCall('video')}
+              disabled={!!activeCall}
+              className="min-w-[48px] min-h-[48px] rounded-xl bg-[#20202A] hover:bg-[#E50914]/20 text-[#F4F4F6] disabled:opacity-40 flex items-center justify-center transition-colors"
+              aria-label="Video Call"
+              title="Video Call"
+            >
+              <Video className="w-5 h-5" />
+            </button>
+          </div>
         </div>
+
+        {/* Incoming Call Banner */}
+        {incomingCall && !activeCall && (
+          <div className="mx-4 mt-3 p-3 rounded-2xl bg-[#16161D] border-2 border-[#22C55E] flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-sm font-extrabold text-[#F4F4F6] truncate">
+                Incoming {incomingCall.mediaType === 'video' ? 'Video' : 'Audio'} Call from{' '}
+                {incomingCall.from}
+              </p>
+              <p className="text-xs text-[#A1A1AA]">Tap Accept to join</p>
+            </div>
+            <div className="flex items-center gap-2 flex-shrink-0">
+              <button
+                onClick={handleDeclineCall}
+                className="min-w-[48px] min-h-[48px] px-3 rounded-xl bg-[#E50914] text-white text-xs font-bold flex items-center gap-1"
+              >
+                <PhoneOff className="w-4 h-4" />
+                Decline
+              </button>
+              <button
+                onClick={handleAcceptCall}
+                className="min-w-[48px] min-h-[48px] px-3 rounded-xl bg-[#22C55E] text-[#052E16] text-xs font-extrabold flex items-center gap-1"
+              >
+                <Phone className="w-4 h-4" />
+                Accept
+              </button>
+            </div>
+          </div>
+        )}
+
+        {callStatusMsg && (
+          <div className="mx-4 mt-3 px-3 py-2 rounded-xl bg-[#20202A] text-xs font-semibold text-[#F4F4F6] flex items-center justify-between">
+            <span>{callStatusMsg}</span>
+            <button onClick={() => setCallStatusMsg('')} className="text-[#A1A1AA] hover:text-white">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
 
         {/* Messages Area */}
         <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-3">
@@ -695,6 +897,83 @@ export default function ChatPage() {
           className="fixed inset-0 z-50 bg-black/95 flex items-center justify-center p-4"
         >
           <img src={zoomImage} alt="Zoomed" className="max-w-full max-h-full rounded-2xl" />
+        </div>
+      )}
+
+      {/* Active WebRTC Call Overlay */}
+      {activeCall && (
+        <div className="fixed inset-0 z-50 bg-[#0B0B0F]/95 flex flex-col items-center justify-between p-6">
+          <div className="text-center mt-4">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#22C55E]">
+              {activeCall.connected ? 'Connected' : 'Calling...'}
+            </p>
+            <h3 className="text-2xl font-extrabold text-[#F4F4F6] mt-1">
+              {activeCall.peerLabel}
+            </h3>
+          </div>
+
+          <div className="relative w-full max-w-2xl flex-1 my-6 rounded-3xl bg-[#16161D] border border-[#272733] overflow-hidden flex items-center justify-center">
+            {activeCall.mediaType === 'video' ? (
+              <>
+                <video
+                  ref={remoteVideoRef}
+                  autoPlay
+                  playsInline
+                  className="w-full h-full object-cover"
+                />
+                <video
+                  ref={localVideoRef}
+                  autoPlay
+                  muted
+                  playsInline
+                  className="absolute bottom-4 right-4 w-28 h-40 sm:w-36 sm:h-48 rounded-2xl object-cover border-2 border-[#272733] bg-black"
+                />
+              </>
+            ) : (
+              <div className="flex flex-col items-center gap-4">
+                <div className="w-24 h-24 rounded-full bg-[#22C55E]/20 border-2 border-[#22C55E] flex items-center justify-center text-3xl font-extrabold text-[#22C55E]">
+                  {activeCall.peerLabel[0]?.toUpperCase() || 'F'}
+                </div>
+                <p className="text-sm text-[#A1A1AA]">
+                  {activeCall.connected ? 'Audio Call Active' : 'Ringing...'}
+                </p>
+                <audio ref={remoteAudioRef} autoPlay />
+              </div>
+            )}
+          </div>
+
+          <div className="flex items-center gap-4 mb-4">
+            <button
+              onClick={handleToggleMute}
+              className={`min-w-[56px] min-h-[56px] rounded-full flex items-center justify-center transition-colors ${
+                callMuted ? 'bg-[#E50914] text-white' : 'bg-[#20202A] text-[#F4F4F6]'
+              }`}
+              aria-label={callMuted ? 'Unmute Mic' : 'Mute Mic'}
+            >
+              {callMuted ? <MicOff className="w-6 h-6" /> : <Mic className="w-6 h-6" />}
+            </button>
+
+            {activeCall.mediaType === 'video' && (
+              <button
+                onClick={handleToggleCamera}
+                className={`min-w-[56px] min-h-[56px] rounded-full flex items-center justify-center transition-colors ${
+                  cameraOff ? 'bg-[#E50914] text-white' : 'bg-[#20202A] text-[#F4F4F6]'
+                }`}
+                aria-label={cameraOff ? 'Turn Camera On' : 'Turn Camera Off'}
+              >
+                {cameraOff ? <VideoOff className="w-6 h-6" /> : <Video className="w-6 h-6" />}
+              </button>
+            )}
+
+            <button
+              onClick={handleEndCall}
+              className="min-w-[56px] min-h-[56px] px-6 rounded-full bg-[#E50914] text-white font-bold flex items-center gap-2"
+              aria-label="End Call"
+            >
+              <PhoneOff className="w-6 h-6" />
+              <span>End</span>
+            </button>
+          </div>
         </div>
       )}
     </div>
