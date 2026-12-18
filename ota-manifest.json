@@ -1,7 +1,7 @@
 {
-  "version": "3.0.23",
+  "version": "3.0.24",
   "bundleUrl": "https://virahitvin8.github.io/chitram-family-app/familyplayer-ota-bundle.zip",
   "apkUrl": "https://github.com/virahitvin8/chitram-family-app/releases/latest/download/FamilyPlayer.apk",
-  "notes": "Auto-built from commit 17ecb3e509f9e9f8ccc947214b2cc79a319e8505",
-  "publishedAt": "2026-12-18T19:53:26Z"
+  "notes": "Auto-built from commit aff7c389456bc94b9cd9f6a07104ddcc234cee9b",
+  "publishedAt": "2026-12-18T19:55:32Z"
 }
