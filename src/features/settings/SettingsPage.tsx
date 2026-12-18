@@ -1,20 +1,15 @@
 import { useState } from 'react';
 import {
   UserCheck,
-  Key,
-  Tv,
   Bell,
   RefreshCw,
   Globe,
   CheckCircle2,
   Download,
   BookOpen,
+  ShieldCheck,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
-import { NGRK_FAMILIES } from '../../app/constants';
-import { getYouTubeApiKey, setCustomYouTubeApiKey } from '../../services/youtubeService';
-import { getCustomIptvSources, saveCustomIptvSources } from '../../services/tvService';
-import { isSafeHttpUrl } from '../../services/linkNormalizer';
 import { checkForOtaUpdate, getCurrentAppVersion, type OtaCheckResult } from '../../services/otaService';
 
 export default function SettingsPage() {
@@ -28,37 +23,8 @@ export default function SettingsPage() {
     setActiveTab,
   } = useAppStore();
 
-  const [ytKey, setYtKey] = useState(getYouTubeApiKey);
-  const [m3uName, setM3uName] = useState('');
-  const [m3uUrl, setM3uUrl] = useState('');
-  const [customSources, setCustomSources] = useState(getCustomIptvSources);
   const [otaStatus, setOtaStatus] = useState<OtaCheckResult | null>(null);
   const [checkingOta, setCheckingOta] = useState(false);
-  const [msg, setMsg] = useState('');
-
-  const allFamilyMembers = NGRK_FAMILIES.flatMap((f) => f.members);
-
-  const handleAddM3u = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!isSafeHttpUrl(m3uUrl.trim())) {
-      setMsg('Please enter a valid http/https M3U URL.');
-      return;
-    }
-    const next = [
-      ...customSources,
-      {
-        id: `custom_${Date.now()}`,
-        name: m3uName.trim() || 'Custom IPTV',
-        url: m3uUrl.trim(),
-        enabled: true,
-      },
-    ];
-    saveCustomIptvSources(next);
-    setCustomSources(next);
-    setM3uName('');
-    setM3uUrl('');
-    setMsg('Custom M3U playlist added.');
-  };
 
   const handleCheckOta = async () => {
     setCheckingOta(true);
@@ -89,52 +55,24 @@ export default function SettingsPage() {
         </button>
       </div>
 
-      {msg && (
-        <div className="rounded-xl bg-[#22C55E]/15 border border-[#22C55E]/30 px-4 py-3 text-sm text-[#22C55E] font-semibold flex items-center gap-2">
-          <CheckCircle2 className="w-5 h-5" />
-          {msg}
-        </div>
-      )}
-
-      {/* Family Identity */}
-      <section className="rounded-2xl bg-[#16161D] border border-[#272733] p-5 space-y-4">
+      {/* Your Display Name */}
+      <section className="rounded-2xl bg-[#16161D] border border-[#272733] p-5 space-y-3">
         <div className="flex items-center gap-3">
           <UserCheck className="w-6 h-6 text-[#3B82F6]" />
           <div>
-            <h2 className="font-bold text-[#F4F4F6]">Display Name</h2>
+            <h2 className="font-bold text-[#F4F4F6]">Your Display Name</h2>
             <p className="text-xs text-[#A1A1AA]">
-              Active: {userName}
+              Used for Family Chat, Map &amp; Watch Progress
             </p>
           </div>
         </div>
-
-        <div className="space-y-2">
-          <label className="text-xs font-bold text-[#A1A1AA] uppercase">
-            Your Display Name (No Login Required — Used for Chat & Progress)
-          </label>
-          <input
-            type="text"
-            value={userName}
-            onChange={(e) => setUserName(e.target.value)}
-            placeholder="Enter your name"
-            className="w-full min-h-[48px] px-4 rounded-xl bg-[#0B0B0F] border border-[#272733] text-[#F4F4F6] text-sm focus:outline-none focus:border-[#E50914]"
-          />
-          <div className="flex flex-wrap gap-2 pt-1">
-            {allFamilyMembers.map((member) => (
-              <button
-                key={member}
-                onClick={() => setUserName(member)}
-                className={`min-h-[48px] px-3.5 rounded-xl text-sm font-bold ${
-                  userName.toLowerCase() === member.toLowerCase()
-                    ? 'bg-[#E50914] text-white'
-                    : 'bg-[#0B0B0F] text-[#A1A1AA] border border-[#272733]'
-                }`}
-              >
-                {member}
-              </button>
-            ))}
-          </div>
-        </div>
+        <input
+          type="text"
+          value={userName}
+          onChange={(e) => setUserName(e.target.value)}
+          placeholder="Enter your name"
+          className="w-full min-h-[48px] px-4 rounded-xl bg-[#0B0B0F] border border-[#272733] text-[#F4F4F6] text-sm focus:outline-none focus:border-[#E50914]"
+        />
       </section>
 
       {/* OTA Updates (Automatic Git -> Phone) */}
@@ -214,66 +152,26 @@ export default function SettingsPage() {
         </button>
       </section>
 
-      {/* Custom YouTube API Key */}
-      <section className="rounded-2xl bg-[#16161D] border border-[#272733] p-5 space-y-3">
-        <div className="flex items-center gap-2.5">
-          <Key className="w-5 h-5 text-[#F59E0B]" />
-          <h2 className="font-bold text-[#F4F4F6]">Optional YouTube Data API v3 Key</h2>
+      {/* Admin Dashboard */}
+      <section className="rounded-2xl bg-[#16161D] border border-[#272733] p-5 flex items-center justify-between flex-wrap gap-4">
+        <div className="flex items-center gap-3">
+          <div className="w-12 h-12 rounded-2xl bg-[#22C55E]/15 text-[#22C55E] flex items-center justify-center">
+            <ShieldCheck className="w-6 h-6" />
+          </div>
+          <div>
+            <h2 className="font-bold text-[#F4F4F6]">Admin Dashboard</h2>
+            <p className="text-xs text-[#A1A1AA]">
+              Manage family announcements, custom IPTV sources, vault items, and OTA releases
+            </p>
+          </div>
         </div>
-        <p className="text-xs text-[#A1A1AA]">
-          Stored only on this device in localStorage. Leave blank to use direct YouTube links and RSS feeds.
-        </p>
-        <div className="flex gap-2">
-          <input
-            type="password"
-            value={ytKey}
-            onChange={(e) => setYtKey(e.target.value)}
-            placeholder="AIza..."
-            className="flex-1 min-h-[48px] px-4 rounded-xl bg-[#0B0B0F] border border-[#272733] text-[#F4F4F6]"
-          />
-          <button
-            onClick={() => {
-              setCustomYouTubeApiKey(ytKey);
-              setMsg('YouTube API key saved locally.');
-            }}
-            className="min-h-[48px] px-5 rounded-xl bg-[#20202A] text-[#F4F4F6] font-bold"
-          >
-            Save
-          </button>
-        </div>
-      </section>
-
-      {/* Custom IPTV M3U Playlists */}
-      <section className="rounded-2xl bg-[#16161D] border border-[#272733] p-5 space-y-3">
-        <div className="flex items-center gap-2.5">
-          <Tv className="w-5 h-5 text-[#3B82F6]" />
-          <h2 className="font-bold text-[#F4F4F6]">Custom Live TV M3U Playlists</h2>
-        </div>
-        <p className="text-xs text-[#A1A1AA]">
-          Stream availability is not guaranteed for public IPTV links. Adult/NSFW entries are stripped automatically.
-        </p>
-        <form onSubmit={handleAddM3u} className="grid sm:grid-cols-3 gap-2">
-          <input
-            type="text"
-            value={m3uName}
-            onChange={(e) => setM3uName(e.target.value)}
-            placeholder="Playlist name"
-            className="min-h-[48px] px-3 rounded-xl bg-[#0B0B0F] border border-[#272733] text-[#F4F4F6] text-sm"
-          />
-          <input
-            type="url"
-            value={m3uUrl}
-            onChange={(e) => setM3uUrl(e.target.value)}
-            placeholder="https://.../playlist.m3u8"
-            className="min-h-[48px] px-3 rounded-xl bg-[#0B0B0F] border border-[#272733] text-[#F4F4F6] text-sm"
-          />
-          <button
-            type="submit"
-            className="min-h-[48px] px-4 rounded-xl bg-[#3B82F6] text-white font-bold text-sm"
-          >
-            Add Playlist
-          </button>
-        </form>
+        <button
+          onClick={() => setActiveTab('admin')}
+          className="min-h-[56px] px-6 rounded-xl bg-[#22C55E] text-black font-extrabold text-sm flex items-center gap-2"
+        >
+          <ShieldCheck className="w-5 h-5" />
+          Open Admin Dashboard
+        </button>
       </section>
     </div>
   );

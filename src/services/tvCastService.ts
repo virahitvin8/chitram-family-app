@@ -4,10 +4,22 @@ import type { MediaItem } from '../types/media';
 import type { IptvChannel } from '../types/tv';
 
 export type TvRemoteCommand =
+  | { type: 'pair_request'; from: string }
   | { type: 'pair_ack'; from: string }
   | { type: 'cast_media'; item: MediaItem; from: string }
   | { type: 'cast_tv'; channel: IptvChannel; from: string }
-  | { type: 'nav'; tab: 'home' | 'livetv' | 'shorts' | 'chat' | 'hub' | 'vault'; from: string }
+  | {
+      type: 'cast_gallery';
+      mediaType: 'image' | 'video';
+      dataUrl: string;
+      title: string;
+      from: string;
+    }
+  | {
+      type: 'nav';
+      tab: 'home' | 'livetv' | 'youtube' | 'shorts' | 'chat' | 'funhub' | 'hub' | 'vault' | 'map';
+      from: string;
+    }
   | { type: 'remote'; action: 'play_pause' | 'mute' | 'next' | 'prev' | 'back' | 'home'; from: string };
 
 const TV_CODE_KEY = 'fp_tv_display_code';

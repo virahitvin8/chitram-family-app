@@ -1,25 +1,20 @@
 import { useQuery } from '@tanstack/react-query';
-import {
-  Tv,
-  Film,
-  PlaySquare,
-  MessageCircle,
-  Gamepad2,
-  MapPin,
-  Sparkles,
-  Download,
-} from 'lucide-react';
-import { useAppStore } from '../../store/useAppStore';
+import { Tv, Film, PlaySquare, MessageCircle } from 'lucide-react';
+import { useAppStore, type AppTab } from '../../store/useAppStore';
 import { fetchVaultItems, getLocalWatchProgress } from '../../services/vaultService';
-import { getQuoteOfTheDay } from '../../data/quotes';
 import { UI_STRINGS } from '../../i18n/strings';
-import BigTile from '../../components/cards/BigTile';
 import VideoCard from '../../components/cards/VideoCard';
+
+const QUICK_LAUNCH: { id: AppTab; label: string; icon: typeof Tv; color: string }[] = [
+  { id: 'livetv', label: 'Live TV', icon: Tv, color: '#3B82F6' },
+  { id: 'youtube', label: 'YouTube', icon: PlaySquare, color: '#E50914' },
+  { id: 'vault', label: 'Movies', icon: Film, color: '#A855F7' },
+  { id: 'chat', label: 'Family Chat', icon: MessageCircle, color: '#22C55E' },
+];
 
 export default function HomePage() {
   const { lang, userName, setActiveTab, openWatchItem, shareToChat } = useAppStore();
   const t = UI_STRINGS[lang];
-  const quote = getQuoteOfTheDay();
 
   const { data: vaultItems = [] } = useQuery({
     queryKey: ['vault-items'],
@@ -29,103 +24,42 @@ export default function HomePage() {
   const continueList = getLocalWatchProgress();
 
   return (
-    <div className="space-y-7 pb-8">
-      {/* Welcome Banner */}
-      <div className="rounded-3xl bg-[#16161D] border border-[#272733] p-5 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-4">
-          <img
-            src="./icons/icon-192.png"
-            alt="FamilyPlayer"
-            className="w-14 h-14 rounded-2xl object-cover"
-          />
-          <div>
-            <h1 className="text-xl sm:text-2xl font-extrabold text-[#F4F4F6]">
-              Welcome, {userName}!
-            </h1>
-            <p className="text-sm text-[#A1A1AA]">
-              Zero-Ad Family Hub • Live TV, YouTube, Games & Chat
-            </p>
-          </div>
-        </div>
+    <div className="space-y-8 pb-10">
+      {/* Warm Greeting + Compact 4-Button Quick Launch */}
+      <section className="space-y-4">
+        <h1 className="text-2xl sm:text-3xl font-extrabold text-[#F4F4F6] tracking-tight">
+          Welcome, {userName}
+        </h1>
 
-        <button
-          onClick={() => setActiveTab('downloads')}
-          className="min-h-[48px] px-4 py-2 rounded-xl bg-[#20202A] border border-[#272733] text-[#F4F4F6] text-sm font-semibold flex items-center gap-2"
-        >
-          <Download className="w-4 h-4 text-[#22C55E]" />
-          {t.downloads}
-        </button>
-      </div>
-
-      {/* Big Icon Tiles */}
-      <section className="space-y-3">
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
-          <BigTile
-            title={t.liveTv}
-            subtitle="Swipe Channels"
-            icon={Tv}
-            color="#3B82F6"
-            onClick={() => setActiveTab('livetv')}
-          />
-          <BigTile
-            title="YouTube"
-            subtitle="Videos & Shorts"
-            icon={PlaySquare}
-            color="#E50914"
-            onClick={() => setActiveTab('youtube')}
-          />
-          <BigTile
-            title="Movies"
-            subtitle="Family Vault"
-            icon={Film}
-            color="#A855F7"
-            onClick={() => setActiveTab('vault')}
-          />
-          <BigTile
-            title="Family Group"
-            subtitle="Chat & Calls"
-            icon={MessageCircle}
-            color="#22C55E"
-            onClick={() => setActiveTab('chat')}
-          />
-          <BigTile
-            title="Fun Hub"
-            subtitle="Games & Stories"
-            icon={Gamepad2}
-            color="#F59E0B"
-            onClick={() => setActiveTab('funhub')}
-          />
-          <BigTile
-            title="Family Map"
-            subtitle="Find & Connect"
-            icon={MapPin}
-            color="#06B6D4"
-            onClick={() => setActiveTab('map')}
-          />
-        </div>
-      </section>
-
-      {/* Thought of the Day */}
-      <section className="rounded-2xl bg-[#16161D] border border-[#272733] p-5 flex items-start gap-4">
-        <div className="w-11 h-11 rounded-xl bg-[#F59E0B]/15 text-[#F59E0B] flex items-center justify-center flex-shrink-0">
-          <Sparkles className="w-6 h-6" />
-        </div>
-        <div>
-          <p className="text-xs uppercase tracking-wider font-bold text-[#F59E0B]">
-            {t.thoughtOfTheDay}
-          </p>
-          <p className="text-base text-[#F4F4F6] font-medium mt-1">
-            {lang === 'te' && quote.textTe ? quote.textTe : quote.text}
-          </p>
-          <p className="text-xs text-[#A1A1AA] mt-1">— {quote.author}</p>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {QUICK_LAUNCH.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                onClick={() => setActiveTab(item.id)}
+                className="min-h-[56px] px-4 py-3 rounded-2xl bg-[#16161D] border border-[#272733] hover:border-[#3f7e52] flex items-center gap-3 text-left transition-colors"
+              >
+                <div
+                  className="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0"
+                  style={{ backgroundColor: `${item.color}20`, color: item.color }}
+                >
+                  <Icon className="w-5 h-5" />
+                </div>
+                <span className="font-bold text-sm sm:text-base text-[#F4F4F6] truncate">
+                  {item.label}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </section>
 
       {/* Continue Watching */}
       {continueList.length > 0 && (
-        <section className="space-y-3">
+        <section className="space-y-4">
           <h2 className="text-lg font-extrabold text-[#F4F4F6]">{t.continueWatching}</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {continueList.slice(0, 3).map((cw) => {
               const pct = cw.durationSeconds
                 ? Math.round((cw.positionSeconds / cw.durationSeconds) * 100)
@@ -152,11 +86,11 @@ export default function HomePage() {
         </section>
       )}
 
-      {/* Family Movie Vault Preview */}
+      {/* Family Movies */}
       {vaultItems.length > 0 && (
-        <section className="space-y-3">
+        <section className="space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-extrabold text-[#F4F4F6]">{t.familyVault}</h2>
+            <h2 className="text-lg font-extrabold text-[#F4F4F6]">Family Movies</h2>
             <button
               onClick={() => setActiveTab('vault')}
               className="min-h-[48px] px-4 rounded-xl text-sm font-bold text-[#E50914] hover:bg-[#16161D]"
@@ -164,7 +98,7 @@ export default function HomePage() {
               View All →
             </button>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {vaultItems.slice(0, 6).map((item) => (
               <VideoCard
                 key={item.id}
@@ -186,7 +120,6 @@ export default function HomePage() {
           </div>
         </section>
       )}
-
     </div>
   );
 }

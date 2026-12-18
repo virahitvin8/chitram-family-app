@@ -51,6 +51,12 @@ function FamilyPlayerRoot() {
   const [chatToast, setChatToast] = useState<ChatMessage | null>(null);
   const [otaBanner, setOtaBanner] = useState<OtaCheckResult | null>(null);
   const [announcement, setAnnouncement] = useState('');
+  const [tvGalleryOverlay, setTvGalleryOverlay] = useState<{
+    mediaType: 'image' | 'video';
+    dataUrl: string;
+    title: string;
+    from: string;
+  } | null>(null);
   const lastOtaCheckRef = useRef(0);
 
   // 1. Initialize anonymous Supabase auth + notify Capgo OTA ready + check OTA updates + load announcement
@@ -109,11 +115,29 @@ function FamilyPlayerRoot() {
     if (!tvModeActive) return;
     const code = getOrCreateTvDisplayCode();
     const tvChannel = subscribeToTvChannel(code, (cmd) => {
-      if (cmd.type === 'cast_media') {
+      if (cmd.type === 'pair_request') {
+        tvChannel
+          .send({
+            type: 'broadcast',
+            event: 'tv_cmd',
+            payload: { type: 'pair_ack', from: userName },
+          })
+          .catch(() => {});
+      } else if (cmd.type === 'cast_gallery') {
+        setTvGalleryOverlay({
+          mediaType: cmd.mediaType,
+          dataUrl: cmd.dataUrl,
+          title: cmd.title,
+          from: cmd.from,
+        });
+      } else if (cmd.type === 'cast_media') {
+        setTvGalleryOverlay(null);
         openWatchItem(cmd.item);
       } else if (cmd.type === 'cast_tv') {
+        setTvGalleryOverlay(null);
         openTvChannel(cmd.channel);
       } else if (cmd.type === 'nav') {
+        setTvGalleryOverlay(null);
         const mappedTab =
           cmd.tab === 'hub' ? 'funhub' : cmd.tab === 'shorts' ? 'youtube' : cmd.tab;
         setActiveTab(mappedTab);
@@ -139,7 +163,7 @@ function FamilyPlayerRoot() {
     return () => {
       supabase.removeChannel(tvChannel);
     };
-  }, [tvModeActive, openWatchItem, openTvChannel, setActiveTab]);
+  }, [tvModeActive, userName, openWatchItem, openTvChannel, setActiveTab]);
 
   // 3. Real-time Chat Listener + Unread Badge + In-App & Browser Notifications
   useEffect(() => {
@@ -251,6 +275,45 @@ function FamilyPlayerRoot() {
       )}
 
       <AppShell unreadChatCount={unreadChatCount}>{renderPage()}</AppShell>
+
+      {/* Full-Screen TV Gallery Viewer Overlay */}
+      {tvGalleryOverlay && (
+        <div className="fixed inset-0 z-[70] bg-black flex flex-col">
+          <div className="flex items-center justify-between px-5 py-3 bg-[#111117] border-b border-[#272733]">
+            <div className="min-w-0">
+              <p className="text-base font-extrabold text-[#F4F4F6] truncate">
+                {tvGalleryOverlay.title}
+              </p>
+              <p className="text-xs text-[#A1A1AA]">Cast from {tvGalleryOverlay.from}</p>
+            </div>
+            <button
+              onClick={() => setTvGalleryOverlay(null)}
+              className="min-w-[48px] min-h-[48px] px-4 rounded-xl bg-[#E50914] text-white font-bold flex items-center gap-2"
+              aria-label="Close TV Gallery Viewer"
+            >
+              <X className="w-5 h-5" />
+              Close
+            </button>
+          </div>
+          <div className="flex-1 flex items-center justify-center p-4 overflow-hidden">
+            {tvGalleryOverlay.mediaType === 'image' ? (
+              <img
+                src={tvGalleryOverlay.dataUrl}
+                alt={tvGalleryOverlay.title}
+                className="max-w-full max-h-full object-contain rounded-xl"
+              />
+            ) : (
+              <video
+                src={tvGalleryOverlay.dataUrl}
+                controls
+                autoPlay
+                playsInline
+                className="max-w-full max-h-full rounded-xl"
+              />
+            )}
+          </div>
+        </div>
+      )}
 
       {/* OTA Update Banner */}
       {otaBanner && (

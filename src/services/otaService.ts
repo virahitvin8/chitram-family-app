@@ -43,6 +43,10 @@ function compareVersions(a: string, b: string): number {
   return 0;
 }
 
+export function isNewerVersion(latest: string, current: string): boolean {
+  return compareVersions(latest, current) > 0;
+}
+
 export function getCurrentAppVersion(): string {
   const storedOta = localStorage.getItem(APPLIED_OTA_VERSION_KEY);
   if (!storedOta || compareVersions(APP_VERSION, storedOta) >= 0) {
@@ -60,17 +64,10 @@ export async function notifyAppReady(): Promise<void> {
 
 export async function checkForOtaUpdate(autoApply = true): Promise<OtaCheckResult> {
   const currentVersion = getCurrentAppVersion();
-  let manifest: OtaManifest | null = null;
+  let sbManifest: OtaManifest | null = null;
+  let pagesManifest: OtaManifest | null = null;
 
-  // 1. Check GitHub Pages ota-manifest.json (updated automatically on every git push to main)
-  try {
-    const res = await fetch(`${DEFAULT_MANIFEST_URL}?t=${Date.now()}`, { cache: 'no-store' });
-    if (res.ok) {
-      manifest = (await res.json()) as OtaManifest;
-    }
-  } catch {}
-
-  // 2. Fallback / merge with Supabase app_config
+  // 1. Check Supabase app_config FIRST (works even when GitHub repo is Private / Pages 404s)
   try {
     const { data } = await supabase
       .from('app_config')
@@ -80,17 +77,43 @@ export async function checkForOtaUpdate(autoApply = true): Promise<OtaCheckResul
     if (data && data.length > 0) {
       const map = Object.fromEntries(data.map((r: any) => [r.key, String(r.value)]));
       const sbVersion = map.ota_version || map.latest_version;
-      if (!manifest && sbVersion) {
-        manifest = {
+      if (sbVersion) {
+        sbManifest = {
           version: sbVersion,
           bundleUrl: map.ota_bundle_url || '',
           apkUrl: map.apk_download_url || DEFAULT_APK_URL,
         };
-      } else if (manifest && !manifest.apkUrl && map.apk_download_url) {
-        manifest.apkUrl = map.apk_download_url;
       }
     }
   } catch {}
+
+  // 2. Also try GitHub Pages ota-manifest.json as secondary source
+  try {
+    const res = await fetch(`${DEFAULT_MANIFEST_URL}?t=${Date.now()}`, { cache: 'no-store' });
+    if (res.ok) {
+      pagesManifest = (await res.json()) as OtaManifest;
+    }
+  } catch {}
+
+  // Pick whichever manifest has the highest semver version
+  let manifest: OtaManifest | null = null;
+  if (sbManifest && pagesManifest?.version) {
+    manifest =
+      compareVersions(pagesManifest.version, sbManifest.version) > 0
+        ? {
+            ...pagesManifest,
+            bundleUrl: pagesManifest.bundleUrl || sbManifest.bundleUrl,
+            apkUrl: pagesManifest.apkUrl || sbManifest.apkUrl || DEFAULT_APK_URL,
+          }
+        : {
+            ...sbManifest,
+            bundleUrl: sbManifest.bundleUrl || pagesManifest.bundleUrl,
+            apkUrl: sbManifest.apkUrl || pagesManifest.apkUrl || DEFAULT_APK_URL,
+            notes: pagesManifest.notes,
+          };
+  } else {
+    manifest = sbManifest || pagesManifest;
+  }
 
   if (!manifest || !manifest.version) {
     return {
@@ -101,7 +124,7 @@ export async function checkForOtaUpdate(autoApply = true): Promise<OtaCheckResul
     };
   }
 
-  const updateAvailable = manifest.version !== currentVersion;
+  const updateAvailable = isNewerVersion(manifest.version, currentVersion);
   if (!updateAvailable) {
     return {
       currentVersion,

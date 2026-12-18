@@ -10,7 +10,6 @@ import {
   Settings,
   Download,
   Cast,
-  ShieldCheck,
   BookOpen,
   MapPin,
 } from 'lucide-react';
@@ -116,17 +115,6 @@ export default function AppShell({ children, unreadChatCount }: AppShellProps) {
             <span className="hidden lg:inline">How It Works</span>
           </button>
           <button
-            onClick={() => setActiveTab('admin')}
-            className={`w-full min-h-[48px] px-3 rounded-2xl flex items-center gap-3 font-bold text-sm ${
-              activeTab === 'admin'
-                ? 'bg-[#20202A] text-[#22C55E]'
-                : 'text-[#A1A1AA] hover:bg-[#16161D]'
-            }`}
-          >
-            <ShieldCheck className="w-5 h-5 flex-shrink-0" />
-            <span className="hidden lg:inline">Admin</span>
-          </button>
-          <button
             onClick={() => setActiveTab('search')}
             className={`w-full min-h-[48px] px-3 rounded-2xl flex items-center gap-3 font-bold text-sm ${
               activeTab === 'search'
@@ -181,13 +169,6 @@ export default function AppShell({ children, unreadChatCount }: AppShellProps) {
               aria-label="TV Connect"
             >
               <Cast className="w-5 h-5" />
-            </button>
-            <button
-              onClick={() => setActiveTab('admin')}
-              className="w-12 h-12 rounded-xl bg-[#16161D] flex items-center justify-center text-[#22C55E]"
-              aria-label="Admin"
-            >
-              <ShieldCheck className="w-5 h-5" />
             </button>
             <button
               onClick={() => setActiveTab('search')}
