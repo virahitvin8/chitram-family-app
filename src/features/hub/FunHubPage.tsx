@@ -14,12 +14,38 @@ import {
   Play,
   Trophy,
   Eye,
+  Users,
+  Video,
+  VideoOff,
+  Dices,
 } from 'lucide-react';
+import type { RealtimeChannel } from '@supabase/supabase-js';
+// @ts-expect-error canvas-confetti has no bundled types
+import confetti from 'canvas-confetti';
+import { supabase } from '../../lib/supabase';
 import { FAMILY_QUOTES } from '../../data/quotes';
 import { STORIES_CATALOG, type StoryCategory, type StoryEntry } from '../../data/storiesCatalog';
 import { useAppStore } from '../../store/useAppStore';
+import {
+  advanceLudoToken,
+  applySnakesAndLadders,
+  broadcastGameEvent,
+  COUNTRY_QUESTIONS,
+  generateGameRoomCode,
+  generateMathQuestion,
+  LADDERS_MAP,
+  LUDO_FINISH_POS,
+  normalizeGameRoomCode,
+  resolveRpsWinner,
+  rollDice,
+  SNAKES_MAP,
+  subscribeToGameRoom,
+  TRIVIA_QUESTIONS,
+  type MultiplayerGameType,
+  type MultiplayerPlayer,
+} from '../../services/multiplayerGameService';
 
-type HubTab = 'games' | 'stories' | 'quotes';
+type HubTab = 'games' | 'multiplayer' | 'stories' | 'quotes';
 type ActiveGame =
   | 'bubble'
   | 'fruit'
@@ -1059,6 +1085,527 @@ function MiniChessGame() {
   );
 }
 
+const MULTIPLAYER_GAMES: { id: MultiplayerGameType; label: string; title: string }[] = [
+  { id: 'rps', label: '✊ Rock-Paper-Scissors', title: 'Rock-Paper-Scissors' },
+  { id: 'country', label: '🌍 Guess the Country', title: 'Guess the Country' },
+  { id: 'math', label: '⚡ Speed Math Duel', title: 'Speed Math Duel' },
+  { id: 'trivia', label: '🧠 Quick Brain Trivia', title: 'Quick Brain Trivia' },
+  { id: 'snakes', label: '🐍 Snakes & Ladders', title: 'Snakes & Ladders' },
+  { id: 'ludo', label: '🎲 Ludo', title: 'Ludo' },
+];
+
+function MultiplayerArena() {
+  const { userName, shareToChat } = useAppStore();
+  const [roomCode, setRoomCode] = useState(generateGameRoomCode);
+  const [gameType, setGameType] = useState<MultiplayerGameType>('rps');
+  const [round, setRound] = useState(1);
+  const [questionIndex, setQuestionIndex] = useState(0);
+  const [players, setPlayers] = useState<Record<string, MultiplayerPlayer>>(() => ({
+    [userName]: { name: userName, score: 0, position: 0, updatedAt: Date.now() },
+  }));
+  const [statusMsg, setStatusMsg] = useState('');
+  const [winnerName, setWinnerName] = useState('');
+  const [myRpsChoice, setMyRpsChoice] = useState<'rock' | 'paper' | 'scissors' | null>(null);
+  const [peerRpsChoice, setPeerRpsChoice] = useState<{ player: string; choice: 'rock' | 'paper' | 'scissors' } | null>(null);
+  const [answeredRound, setAnsweredRound] = useState(false);
+  const [lastDice, setLastDice] = useState<number | null>(null);
+
+  // Optional Live Video / Mic self-view while playing
+  const [camActive, setCamActive] = useState(false);
+  const [camError, setCamError] = useState('');
+  const selfVideoRef = useRef<HTMLVideoElement>(null);
+  const mediaStreamRef = useRef<MediaStream | null>(null);
+  const channelRef = useRef<RealtimeChannel | null>(null);
+
+  const celebrateWin = useCallback((winner: string) => {
+    setWinnerName(winner);
+    try {
+      confetti({ particleCount: 90, spread: 70, origin: { y: 0.6 } });
+    } catch {}
+  }, []);
+
+  const stopMedia = useCallback(() => {
+    if (mediaStreamRef.current) {
+      mediaStreamRef.current.getTracks().forEach((t) => t.stop());
+      mediaStreamRef.current = null;
+    }
+    setCamActive(false);
+  }, []);
+
+  useEffect(() => {
+    return () => stopMedia();
+  }, [stopMedia]);
+
+  const toggleLiveMedia = async () => {
+    if (camActive) {
+      stopMedia();
+      return;
+    }
+    setCamError('');
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      mediaStreamRef.current = stream;
+      setCamActive(true);
+      requestAnimationFrame(() => {
+        if (selfVideoRef.current) {
+          selfVideoRef.current.srcObject = stream;
+          selfVideoRef.current.play().catch(() => {});
+        }
+      });
+    } catch {
+      setCamError('Camera/Mic permission denied or unavailable.');
+    }
+  };
+
+  useEffect(() => {
+    const ch = subscribeToGameRoom(roomCode, (evt) => {
+      if (evt.type === 'join') {
+        setPlayers((prev) => ({
+          ...prev,
+          [evt.player]: prev[evt.player] || {
+            name: evt.player,
+            score: 0,
+            position: 0,
+            updatedAt: Date.now(),
+          },
+        }));
+        setStatusMsg(`${evt.player} joined Room ${roomCode}`);
+      } else if (evt.type === 'state_sync') {
+        setPlayers((prev) => ({ ...prev, ...evt.state.players }));
+      } else if (evt.type === 'score_update') {
+        setPlayers((prev) => ({
+          ...prev,
+          [evt.player]: {
+            name: evt.player,
+            score: evt.score,
+            position: evt.position ?? prev[evt.player]?.position ?? 0,
+            updatedAt: Date.now(),
+          },
+        }));
+        if (
+          (gameType === 'snakes' && evt.position === 100) ||
+          (gameType === 'ludo' && evt.position === LUDO_FINISH_POS) ||
+          (evt.score >= 50 && gameType !== 'snakes' && gameType !== 'ludo')
+        ) {
+          celebrateWin(evt.player);
+        }
+      } else if (evt.type === 'move') {
+        if (evt.gameType === 'rps' && typeof evt.value === 'string') {
+          setPeerRpsChoice({
+            player: evt.player,
+            choice: evt.value as 'rock' | 'paper' | 'scissors',
+          });
+        }
+      } else if (evt.type === 'round_reset') {
+        setGameType(evt.gameType);
+        setRound(evt.round);
+        setQuestionIndex(evt.questionIndex);
+        setMyRpsChoice(null);
+        setPeerRpsChoice(null);
+        setAnsweredRound(false);
+        setWinnerName('');
+      }
+    });
+    channelRef.current = ch;
+    broadcastGameEvent(ch, { type: 'join', player: userName, gameType });
+
+    return () => {
+      supabase.removeChannel(ch);
+      channelRef.current = null;
+    };
+  }, [roomCode, userName]);
+
+  const currentMeta = MULTIPLAYER_GAMES.find((g) => g.id === gameType)!;
+  const myPlayer = players[userName] || { name: userName, score: 0, position: 0, updatedAt: Date.now() };
+  const sortedPlayers = Object.values(players).sort(
+    (a, b) => (b.position || b.score) - (a.position || a.score) || b.score - a.score
+  );
+
+  const updateMyScore = (delta: number, nextPos?: number) => {
+    const nextScore = myPlayer.score + delta;
+    const pos = nextPos !== undefined ? nextPos : myPlayer.position || 0;
+    setPlayers((prev) => ({
+      ...prev,
+      [userName]: { name: userName, score: nextScore, position: pos, updatedAt: Date.now() },
+    }));
+    broadcastGameEvent(channelRef.current, {
+      type: 'score_update',
+      player: userName,
+      score: nextScore,
+      position: pos,
+    });
+    if (
+      (gameType === 'snakes' && pos === 100) ||
+      (gameType === 'ludo' && pos === LUDO_FINISH_POS) ||
+      (nextScore >= 50 && gameType !== 'snakes' && gameType !== 'ludo')
+    ) {
+      celebrateWin(userName);
+    }
+  };
+
+  const handleNextRound = (nextType: MultiplayerGameType = gameType) => {
+    const nextRound = round + 1;
+    const nextQ = questionIndex + 1;
+    setGameType(nextType);
+    setRound(nextRound);
+    setQuestionIndex(nextQ);
+    setMyRpsChoice(null);
+    setPeerRpsChoice(null);
+    setAnsweredRound(false);
+    setWinnerName('');
+    setStatusMsg('');
+    broadcastGameEvent(channelRef.current, {
+      type: 'round_reset',
+      gameType: nextType,
+      round: nextRound,
+      questionIndex: nextQ,
+      from: userName,
+    });
+  };
+
+  const handleRpsPick = (choice: 'rock' | 'paper' | 'scissors') => {
+    setMyRpsChoice(choice);
+    broadcastGameEvent(channelRef.current, {
+      type: 'move',
+      player: userName,
+      gameType: 'rps',
+      value: choice,
+      round,
+    });
+    const opponent = peerRpsChoice?.choice || (['rock', 'paper', 'scissors'] as const)[Math.floor(Math.random() * 3)];
+    const res = resolveRpsWinner(choice, opponent);
+    if (res === 'a') {
+      setStatusMsg(`You chose ${choice}, opponent chose ${opponent} — You win +10!`);
+      updateMyScore(10);
+    } else if (res === 'b') {
+      setStatusMsg(`You chose ${choice}, opponent chose ${opponent} — Opponent wins!`);
+    } else {
+      setStatusMsg(`Both chose ${choice} — Draw!`);
+    }
+  };
+
+  const handleAnswerOption = (selected: string | number, correct: string | number) => {
+    if (answeredRound) return;
+    setAnsweredRound(true);
+    if (selected === correct) {
+      setStatusMsg('Correct! +10 points');
+      updateMyScore(10);
+    } else {
+      setStatusMsg(`Oops! Answer was ${correct}`);
+    }
+  };
+
+  const handleDiceRoll = () => {
+    const roll = rollDice();
+    setLastDice(roll);
+    const curPos = myPlayer.position || 0;
+    if (gameType === 'snakes') {
+      const res = applySnakesAndLadders(curPos, roll);
+      const label =
+        res.event === 'ladder'
+          ? `Rolled ${roll}! Ladder up to ${res.nextPos}!`
+          : res.event === 'snake'
+          ? `Rolled ${roll}! Snake down to ${res.nextPos}!`
+          : res.event === 'win'
+          ? `Rolled ${roll}! Reached 100 — YOU WIN!`
+          : res.event === 'bounce'
+          ? `Rolled ${roll}! Need exact roll to hit 100.`
+          : `Rolled ${roll}! Moved to ${res.nextPos}.`;
+      setStatusMsg(label);
+      updateMyScore(res.event === 'win' ? 50 : roll, res.nextPos);
+    } else if (gameType === 'ludo') {
+      const res = advanceLudoToken(curPos, roll);
+      const label =
+        res.event === 'locked'
+          ? `Rolled ${roll}. Roll a 6 to unlock token!`
+          : res.event === 'unlocked'
+          ? `Rolled 6! Token unlocked at square 1!`
+          : res.event === 'win'
+          ? `Rolled ${roll}! Home reached (${LUDO_FINISH_POS}) — YOU WIN!`
+          : res.event === 'overshoot'
+          ? `Rolled ${roll}. Need exact roll for ${LUDO_FINISH_POS}.`
+          : `Rolled ${roll}! Token at ${res.nextPos}/${LUDO_FINISH_POS}.`;
+      setStatusMsg(label);
+      updateMyScore(res.event === 'win' ? 50 : roll, res.nextPos);
+    }
+  };
+
+  const countryQ = COUNTRY_QUESTIONS[questionIndex % COUNTRY_QUESTIONS.length];
+  const triviaQ = TRIVIA_QUESTIONS[questionIndex % TRIVIA_QUESTIONS.length];
+  const mathQ = generateMathQuestion(round + questionIndex);
+
+  return (
+    <div className="space-y-5">
+      {/* Room Code + Share Invite + Live Video/Mic Toggle */}
+      <div className="rounded-2xl bg-[#16161D] border border-[#272733] p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2 flex-wrap">
+          <span className="text-xs font-bold uppercase text-[#A1A1AA]">Room:</span>
+          <input
+            type="text"
+            value={roomCode}
+            onChange={(e) => setRoomCode(normalizeGameRoomCode(e.target.value))}
+            maxLength={6}
+            className="w-28 min-h-[44px] px-3 rounded-xl bg-[#0B0B0F] border border-[#272733] text-[#F4F4F6] font-extrabold text-center tracking-widest uppercase"
+            aria-label="Room Code"
+          />
+          <button
+            onClick={() => setRoomCode(generateGameRoomCode())}
+            className="min-h-[44px] px-3 rounded-xl bg-[#20202A] text-[#F4F4F6] text-xs font-bold"
+          >
+            New Room
+          </button>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            onClick={toggleLiveMedia}
+            className={`min-h-[44px] px-3.5 rounded-xl text-xs font-bold flex items-center gap-1.5 ${
+              camActive ? 'bg-[#E50914] text-white' : 'bg-[#20202A] text-[#F4F4F6]'
+            }`}
+          >
+            {camActive ? <VideoOff className="w-4 h-4" /> : <Video className="w-4 h-4 text-[#22C55E]" />}
+            {camActive ? 'Stop Video/Mic' : 'Live Video / Mic'}
+          </button>
+          <button
+            onClick={() =>
+              shareToChat({
+                kind: 'hub',
+                id: 'multiplayer-' + roomCode,
+                title: 'Join Multiplayer Game: ' + currentMeta.title,
+                subtitle: 'Room ' + roomCode,
+                url: 'funhub',
+              })
+            }
+            className="min-h-[44px] px-3.5 rounded-xl bg-[#22C55E] text-[#052e16] text-xs font-extrabold flex items-center gap-1.5"
+          >
+            <Share2 className="w-4 h-4" />
+            Share Invite to Family Chat
+          </button>
+        </div>
+      </div>
+
+      {camError && <p className="text-xs font-bold text-[#fb7185]">{camError}</p>}
+
+      {camActive && (
+        <div className="rounded-2xl bg-black/70 border border-[#272733] p-3 flex items-center gap-3">
+          <video
+            ref={selfVideoRef}
+            muted
+            playsInline
+            className="w-28 h-20 rounded-xl object-cover bg-black"
+          />
+          <p className="text-xs text-[#A1A1AA]">
+            Live camera &amp; mic active for Room <strong className="text-[#F4F4F6]">{roomCode}</strong>
+          </p>
+        </div>
+      )}
+
+      {/* Game Selector */}
+      <div className="flex flex-wrap gap-2">
+        {MULTIPLAYER_GAMES.map((g) => (
+          <button
+            key={g.id}
+            onClick={() => handleNextRound(g.id)}
+            className={`min-h-[48px] px-3.5 rounded-xl text-xs sm:text-sm font-bold ${
+              gameType === g.id
+                ? 'bg-[#3B82F6] text-white'
+                : 'bg-[#16161D] text-[#F4F4F6] border border-[#272733]'
+            }`}
+          >
+            {g.label}
+          </button>
+        ))}
+      </div>
+
+      {winnerName && (
+        <div className="rounded-2xl bg-[#22C55E]/20 border border-[#22C55E] p-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-[#22C55E] font-extrabold">
+            <Trophy className="w-6 h-6" />
+            <span>{winnerName} wins!</span>
+          </div>
+          <button
+            onClick={() => {
+              setPlayers({ [userName]: { name: userName, score: 0, position: 0, updatedAt: Date.now() } });
+              handleNextRound(gameType);
+            }}
+            className="min-h-[44px] px-4 rounded-xl bg-[#22C55E] text-[#052e16] font-extrabold text-xs"
+          >
+            Play Again
+          </button>
+        </div>
+      )}
+
+      <div className="grid lg:grid-cols-3 gap-5">
+        {/* Active Game Board */}
+        <div className="lg:col-span-2 rounded-3xl bg-[#16161D] border border-[#272733] p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <h3 className="text-lg font-extrabold text-[#F4F4F6]">{currentMeta.title}</h3>
+            <span className="text-xs font-bold text-[#A1A1AA]">Round {round}</span>
+          </div>
+
+          {statusMsg && (
+            <div className="rounded-xl bg-[#0B0B0F] border border-[#272733] px-4 py-2.5 text-sm font-bold text-[#fbbf24]">
+              {statusMsg}
+            </div>
+          )}
+
+          {gameType === 'rps' && (
+            <div className="grid grid-cols-3 gap-3">
+              {(
+                [
+                  { id: 'rock', label: '🪨 Rock' },
+                  { id: 'paper', label: '📄 Paper' },
+                  { id: 'scissors', label: '✂️ Scissors' },
+                ] as const
+              ).map((opt) => (
+                <button
+                  key={opt.id}
+                  onClick={() => handleRpsPick(opt.id)}
+                  className={`min-h-[84px] rounded-2xl font-extrabold text-base border ${
+                    myRpsChoice === opt.id
+                      ? 'bg-[#3B82F6] text-white border-[#3B82F6]'
+                      : 'bg-[#0B0B0F] text-[#F4F4F6] border-[#272733]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {gameType === 'country' && (
+            <div className="space-y-4">
+              <div className="text-center space-y-1">
+                <div className="text-6xl">{countryQ.flag}</div>
+                <p className="text-sm text-[#A1A1AA]">{countryQ.hint}</p>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                {countryQ.options.map((opt) => (
+                  <button
+                    key={opt}
+                    onClick={() => handleAnswerOption(opt, countryQ.answer)}
+                    className="min-h-[52px] rounded-xl bg-[#0B0B0F] border border-[#272733] hover:border-[#22C55E] text-[#F4F4F6] font-bold text-sm"
+                  >
+                    {opt}
+                  </button>
+                ))}
+              </div>
+              <button
+                onClick={() => handleNextRound('country')}
+                className="min-h-[44px] px-4 rounded-xl bg-[#20202A] text-[#F4F4F6] text-xs font-bold"
+              >
+                Next Country →
+              </button>
+            </div>
+          )}
+
+          {gameType === 'math' && (
+            <div className="space-y-4">
+              <div className="text-center py-4 rounded-2xl bg-[#0B0B0F] border border-[#272733]">
+                <p className="text-3xl font-extrabold text-[#F4F4F6]">{mathQ.prompt}</p>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                {mathQ.options.map((opt) => (
+                  <button
+                    key={opt}
+                    onClick={() => handleAnswerOption(opt, mathQ.answer)}
+                    className="min-h-[52px] rounded-xl bg-[#0B0B0F] border border-[#272733] hover:border-[#22C55E] text-[#F4F4F6] font-extrabold text-lg"
+                  >
+                    {opt}
+                  </button>
+                ))}
+              </div>
+              <button
+                onClick={() => handleNextRound('math')}
+                className="min-h-[44px] px-4 rounded-xl bg-[#20202A] text-[#F4F4F6] text-xs font-bold"
+              >
+                Next Duel →
+              </button>
+            </div>
+          )}
+
+          {gameType === 'trivia' && (
+            <div className="space-y-4">
+              <p className="text-base font-bold text-[#F4F4F6]">{triviaQ.question}</p>
+              <div className="grid sm:grid-cols-2 gap-3">
+                {triviaQ.options.map((opt) => (
+                  <button
+                    key={opt}
+                    onClick={() => handleAnswerOption(opt, triviaQ.answer)}
+                    className="min-h-[52px] px-3 rounded-xl bg-[#0B0B0F] border border-[#272733] hover:border-[#22C55E] text-[#F4F4F6] font-bold text-sm"
+                  >
+                    {opt}
+                  </button>
+                ))}
+              </div>
+              <button
+                onClick={() => handleNextRound('trivia')}
+                className="min-h-[44px] px-4 rounded-xl bg-[#20202A] text-[#F4F4F6] text-xs font-bold"
+              >
+                Next Question →
+              </button>
+            </div>
+          )}
+
+          {(gameType === 'snakes' || gameType === 'ludo') && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between bg-[#0B0B0F] rounded-2xl p-4 border border-[#272733]">
+                <div>
+                  <p className="text-xs text-[#A1A1AA]">Your Position</p>
+                  <p className="text-2xl font-extrabold text-[#F4F4F6]">
+                    {myPlayer.position || 0} / {gameType === 'snakes' ? 100 : LUDO_FINISH_POS}
+                  </p>
+                  {lastDice !== null && (
+                    <p className="text-xs text-[#fbbf24] font-bold">Last roll: 🎲 {lastDice}</p>
+                  )}
+                </div>
+                <button
+                  onClick={handleDiceRoll}
+                  className="min-h-[54px] px-5 rounded-2xl bg-[#22C55E] text-[#052e16] font-extrabold text-sm flex items-center gap-2"
+                >
+                  <Dices className="w-5 h-5" />
+                  Roll Dice
+                </button>
+              </div>
+              {gameType === 'snakes' && (
+                <p className="text-xs text-[#A1A1AA]">
+                  Ladders: {Object.entries(LADDERS_MAP).slice(0, 4).map(([k, v]) => `${k}→${v}`).join(', ')} • Snakes:{' '}
+                  {Object.entries(SNAKES_MAP).slice(0, 4).map(([k, v]) => `${k}→${v}`).join(', ')}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Live Scoreboard */}
+        <div className="rounded-3xl bg-[#16161D] border border-[#272733] p-5 space-y-3">
+          <div className="flex items-center gap-2">
+            <Trophy className="w-5 h-5 text-[#fbbf24]" />
+            <h3 className="font-extrabold text-[#F4F4F6]">Live Scoreboard</h3>
+          </div>
+          <div className="space-y-2">
+            {sortedPlayers.map((p, idx) => (
+              <div
+                key={p.name}
+                className="flex items-center justify-between px-3.5 py-2.5 rounded-xl bg-[#0B0B0F] border border-[#272733]"
+              >
+                <span className="text-sm font-bold text-[#F4F4F6] truncate">
+                  {idx + 1}. {p.name}
+                </span>
+                <span className="text-xs font-extrabold text-[#22C55E]">
+                  {gameType === 'snakes' || gameType === 'ludo'
+                    ? `Pos ${p.position || 0}`
+                    : `${p.score} pts`}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 const STORY_FILTERS: ('All' | StoryCategory)[] = [
   'All',
   'Ramayanam',
@@ -1134,6 +1681,15 @@ export default function FunHubPage() {
           Play Games
         </button>
         <button
+          onClick={() => setTab('multiplayer')}
+          className={`min-h-[48px] px-5 rounded-xl text-sm font-bold flex items-center gap-2 whitespace-nowrap ${
+            tab === 'multiplayer' ? 'bg-[#E50914] text-white' : 'bg-[#16161D] text-[#A1A1AA] border border-[#272733]'
+          }`}
+        >
+          <Users className="w-5 h-5" />
+          Multiplayer
+        </button>
+        <button
           onClick={() => setTab('stories')}
           className={`min-h-[48px] px-5 rounded-xl text-sm font-bold flex items-center gap-2 whitespace-nowrap ${
             tab === 'stories' ? 'bg-[#E50914] text-white' : 'bg-[#16161D] text-[#A1A1AA] border border-[#272733]'
@@ -1191,6 +1747,9 @@ export default function FunHubPage() {
           {activeGame === 'chess' && <MiniChessGame />}
         </div>
       )}
+
+      {/* Tab 1.5: Multiplayer */}
+      {tab === 'multiplayer' && <MultiplayerArena />}
 
       {/* Tab 2: Stories & Epics */}
       {tab === 'stories' && (
