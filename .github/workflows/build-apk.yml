@@ -29,6 +29,7 @@ jobs:
 
       - name: Typecheck & Build Web App (Vite)
         env:
+          VITE_APP_VERSION: 3.0.${{ github.run_number }}
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           VITE_YOUTUBE_API_KEY: ${{ secrets.VITE_YOUTUBE_API_KEY }}
@@ -100,7 +101,7 @@ jobs:
             - **Automatic OTA:** Existing installed apps automatically pull the new web bundle without reinstalling.
             - **Chitram Upgrade:** Signed with the existing Chitram release keystore (`com.ngrk.chitram`) for seamless in-place APK upgrades.
 
-      - name: Sync OTA Version to Supabase app_config
+      - name: Upload OTA Bundle & Sync Version to Supabase
         env:
           SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           SUPABASE_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
@@ -108,10 +109,21 @@ jobs:
           URL="${SUPABASE_URL:-https://aorljuausaulfewubqze.supabase.co}"
           KEY="${SUPABASE_KEY:-$(node -e "const fs=require('fs');const s=fs.readFileSync('src/lib/supabase.ts','utf8');const m=s.match(/DEFAULT_SUPABASE_ANON_KEY\s*=\s*'([^']+)'/);if(m)process.stdout.write(m[1]);")}"
           VERSION="${{ steps.ota.outputs.version }}"
-          BUNDLE_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/familyplayer-ota-bundle.zip"
+          BUNDLE_URL="${URL}/storage/v1/object/public/ota-bundles/familyplayer-ota-bundle.zip"
           APK_URL="https://github.com/${{ github.repository }}/releases/latest/download/FamilyPlayer.apk"
           NOW_MS=$(($(date +%s) * 1000))
           if [ -n "$KEY" ]; then
+            curl -fsSL -X POST "${URL}/storage/v1/bucket" \
+              -H "apikey: ${KEY}" \
+              -H "Authorization: Bearer ${KEY}" \
+              -H "Content-Type: application/json" \
+              -d '{"id":"ota-bundles","name":"ota-bundles","public":true}' || true
+            curl -fsSL -X POST "${URL}/storage/v1/object/ota-bundles/familyplayer-ota-bundle.zip" \
+              -H "apikey: ${KEY}" \
+              -H "Authorization: Bearer ${KEY}" \
+              -H "Content-Type: application/zip" \
+              -H "x-upsert: true" \
+              --data-binary "@familyplayer-ota-bundle.zip" || true
             curl -fsSL -X POST "${URL}/rest/v1/app_config?on_conflict=key" \
               -H "apikey: ${KEY}" \
               -H "Authorization: Bearer ${KEY}" \

@@ -6,6 +6,7 @@ import { queryClient } from '../lib/queryClient';
 import { supabase, ensureAnonymousAuth } from '../lib/supabase';
 import { useAppStore } from '../store/useAppStore';
 import {
+  applyInAppOtaAndReload,
   checkForOtaUpdate,
   notifyAppReady,
   type OtaCheckResult,
@@ -50,6 +51,8 @@ function FamilyPlayerRoot() {
   const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [chatToast, setChatToast] = useState<ChatMessage | null>(null);
   const [otaBanner, setOtaBanner] = useState<OtaCheckResult | null>(null);
+  const [updatingOta, setUpdatingOta] = useState(false);
+  const [otaError, setOtaError] = useState('');
   const [announcement, setAnnouncement] = useState('');
   const [tvGalleryOverlay, setTvGalleryOverlay] = useState<{
     mediaType: 'image' | 'video';
@@ -81,10 +84,8 @@ function FamilyPlayerRoot() {
 
     const runOtaCheck = async () => {
       lastOtaCheckRef.current = Date.now();
-      const res = await checkForOtaUpdate(true);
-      if (res.updateAvailable && !res.appliedOta) {
-        setOtaBanner(res);
-      } else if (res.appliedOta) {
+      const res = await checkForOtaUpdate(false);
+      if (res.updateAvailable) {
         setOtaBanner(res);
       }
     };
@@ -323,27 +324,42 @@ function FamilyPlayerRoot() {
             <p className="text-sm font-extrabold text-[#F4F4F6]">
               {otaBanner.appliedOta
                 ? `Updated to v${otaBanner.latestVersion}!`
-                : `FamilyPlayer v${otaBanner.latestVersion} Ready`}
+                : `Update Available (v${otaBanner.latestVersion})`}
             </p>
             <p className="text-xs text-[#A1A1AA] mt-0.5">
               {otaBanner.appliedOta
-                ? 'New Git updates applied automatically over the air.'
-                : 'Tap Update to install the latest APK / version.'}
+                ? 'New updates applied automatically over the air.'
+                : 'Install the latest FamilyPlayer update right inside the app.'}
             </p>
-            {!otaBanner.appliedOta && otaBanner.apkUrl && (
-              <a
-                href={otaBanner.apkUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-block mt-2 px-3 py-1.5 rounded-lg bg-[#22C55E] text-black text-xs font-bold"
+            {otaError && (
+              <p className="text-xs text-[#E50914] font-semibold mt-1">{otaError}</p>
+            )}
+            {!otaBanner.appliedOta && (
+              <button
+                type="button"
+                disabled={updatingOta}
+                onClick={async () => {
+                  setUpdatingOta(true);
+                  setOtaError('');
+                  const res = await applyInAppOtaAndReload(
+                    otaBanner.bundleUrl || '',
+                    otaBanner.latestVersion
+                  );
+                  if (!res.ok) {
+                    setOtaError(res.error || 'Update failed. Please try again.');
+                    setUpdatingOta(false);
+                  }
+                }}
+                className="mt-2 min-h-[44px] px-4 py-2 rounded-xl bg-[#22C55E] text-[#052e16] text-xs font-extrabold disabled:opacity-60"
               >
-                Update Now
-              </a>
+                {updatingOta ? 'Updating & Reloading...' : 'Update & Reload Now'}
+              </button>
             )}
           </div>
           <button
             onClick={() => setOtaBanner(null)}
-            className="text-[#A1A1AA] hover:text-white"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[#A1A1AA] hover:text-white"
+            aria-label="Dismiss update banner"
           >
             <X className="w-4 h-4" />
           </button>

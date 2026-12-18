@@ -171,3 +171,42 @@ export async function checkForOtaUpdate(autoApply = true): Promise<OtaCheckResul
     appliedOta: false,
   };
 }
+
+export async function applyInAppOtaAndReload(
+  bundleUrl: string | undefined,
+  version: string
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    if (Capacitor.isNativePlatform()) {
+      if (!bundleUrl) {
+        return { ok: false, error: 'No OTA bundle URL available.' };
+      }
+      const downloaded = await CapacitorUpdater.download({
+        url: bundleUrl,
+        version,
+      });
+      if (!downloaded?.id) {
+        return { ok: false, error: 'Failed to download OTA bundle.' };
+      }
+      await CapacitorUpdater.set({ id: downloaded.id });
+      localStorage.setItem(APPLIED_OTA_VERSION_KEY, version);
+      try {
+        await CapacitorUpdater.reload();
+      } catch {
+        window.location.reload();
+      }
+      return { ok: true };
+    }
+
+    // PWA / Web: clear service worker caches and reload
+    if (typeof window !== 'undefined' && 'caches' in window) {
+      const keys = await caches.keys();
+      await Promise.all(keys.map((k) => caches.delete(k)));
+    }
+    localStorage.setItem(APPLIED_OTA_VERSION_KEY, version);
+    window.location.reload();
+    return { ok: true };
+  } catch (err: any) {
+    return { ok: false, error: err?.message || 'OTA update failed.' };
+  }
+}

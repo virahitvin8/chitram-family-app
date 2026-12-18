@@ -1,12 +1,26 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Download, Share2, BookmarkPlus, Play, Info } from 'lucide-react';
+import { ArrowLeft, Download, Share2, BookmarkPlus, Play, Info, RotateCcw } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
-import { fetchVaultItems, addVaultItem, saveWatchProgress } from '../../services/vaultService';
+import {
+  fetchVaultItems,
+  addVaultItem,
+  saveWatchProgress,
+  getLocalWatchProgress,
+} from '../../services/vaultService';
 import { downloadMediaItem } from '../../services/downloadService';
 import UniversalPlayer from '../../components/player/UniversalPlayer';
 import ExternalFallbackBar from '../../components/player/ExternalFallbackBar';
 import VideoCard from '../../components/cards/VideoCard';
+
+function formatTimestamp(seconds: number): string {
+  const total = Math.max(0, Math.floor(seconds));
+  const hrs = Math.floor(total / 3600);
+  const mins = Math.floor((total % 3600) / 60);
+  const secs = total % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return hrs > 0 ? `${hrs}:${pad(mins)}:${pad(secs)}` : `${pad(mins)}:${pad(secs)}`;
+}
 
 export default function WatchPage() {
   const {
@@ -19,6 +33,24 @@ export default function WatchPage() {
   } = useAppStore();
   const [statusMsg, setStatusMsg] = useState('');
   const [downloading, setDownloading] = useState(false);
+  const [resumeDismissed, setResumeDismissed] = useState(false);
+  const [chosenStartTime, setChosenStartTime] = useState(0);
+
+  const savedSec = useMemo(() => {
+    if (!activeWatchItem) return 0;
+    const localMatch = getLocalWatchProgress().find(
+      (p) => p.mediaKey === activeWatchItem.id || p.sourceUrl === activeWatchItem.sourceUrl
+    );
+    return Math.max(activeWatchItem.positionSeconds || 0, localMatch?.positionSeconds || 0);
+  }, [activeWatchItem?.id, activeWatchItem?.sourceUrl, activeWatchItem?.positionSeconds]);
+
+  useEffect(() => {
+    if (!activeWatchItem?.id) return;
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setResumeDismissed(false);
+    setChosenStartTime(0);
+    setStatusMsg('');
+  }, [activeWatchItem?.id]);
 
   const { data: vaultItems = [] } = useQuery({
     queryKey: ['vault-items'],
@@ -84,10 +116,55 @@ export default function WatchPage() {
       </button>
 
       <UniversalPlayer
+        key={activeWatchItem.id}
         item={activeWatchItem}
-        startTime={activeWatchItem.positionSeconds || 0}
+        startTime={chosenStartTime}
         onTimeUpdate={(sec, dur) => saveWatchProgress(userName, activeWatchItem, sec, dur)}
       />
+
+      {savedSec > 10 && !resumeDismissed && (
+        <div className="rounded-2xl bg-[#16161D] border border-[#3B82F6]/40 px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-sm font-semibold text-[#F4F4F6]">
+            Continue where you left off ({formatTimestamp(savedSec)})?
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => {
+                setChosenStartTime(savedSec);
+                setResumeDismissed(true);
+                const video = document.querySelector('video');
+                if (video) {
+                  try {
+                    video.currentTime = savedSec;
+                  } catch {}
+                  video.play().catch(() => {});
+                }
+              }}
+              className="min-h-[44px] px-4 rounded-xl bg-[#E50914] text-white text-sm font-bold flex items-center gap-1.5"
+            >
+              <Play className="w-4 h-4 fill-current" />
+              Resume from {formatTimestamp(savedSec)}
+            </button>
+            <button
+              onClick={() => {
+                setChosenStartTime(0);
+                setResumeDismissed(true);
+                const video = document.querySelector('video');
+                if (video) {
+                  try {
+                    video.currentTime = 0;
+                  } catch {}
+                  video.play().catch(() => {});
+                }
+              }}
+              className="min-h-[44px] px-4 rounded-xl bg-[#20202A] border border-[#272733] text-[#F4F4F6] text-sm font-bold flex items-center gap-1.5"
+            >
+              <RotateCcw className="w-4 h-4" />
+              Start Over
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="space-y-3">
         <h1 className="text-xl sm:text-2xl font-extrabold text-[#F4F4F6]">

@@ -68,7 +68,9 @@ function ActiveChannelVideo({
     if (Hls.isSupported() && channel.url.includes('.m3u8')) {
       hls = new Hls({
         enableWorker: true,
-        lowLatencyMode: true,
+        startLevel: -1,
+        maxBufferLength: 12,
+        lowLatencyMode: false,
       });
       hls.loadSource(channel.url);
       hls.attachMedia(video);
@@ -176,7 +178,7 @@ export default function LiveTvPage() {
   const [activeIndex, setActiveIndex] = useState(0);
   const [muted, setMuted] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [category, setCategory] = useState<TvCategory>('All');
+  const [category, setCategory] = useState<TvCategory>('Telugu');
   const swiperRef = useRef<SwiperInstance | null>(null);
 
   const { data: allChannels = [], isLoading } = useQuery({
@@ -186,6 +188,14 @@ export default function LiveTvPage() {
   });
 
   const safeChannels = filterChannelsForBracket(allChannels, activeBracket);
+  const hasTeluguChannels = safeChannels.some((c) => c.category === 'Telugu');
+
+  useEffect(() => {
+    if (safeChannels.length > 0 && category === 'Telugu' && !hasTeluguChannels) {
+      setCategory('All');
+    }
+  }, [safeChannels.length, category, hasTeluguChannels]);
+
   const filteredChannels =
     category === 'All'
       ? safeChannels

@@ -41,26 +41,33 @@ export default function NameOnboardingModal({ onDone }: { onDone: () => void }) 
       }}
     >
       {/* Floating Cartoon Clouds */}
-      <div className="pointer-events-none absolute top-10 left-6 w-28 h-10 rounded-full bg-white/85 shadow-lg fp-cloud" />
+      <div className="pointer-events-none absolute top-10 left-6 w-28 h-10 rounded-full bg-white/85 shadow-lg fp-welcome-cloud" />
       <div
-        className="pointer-events-none absolute top-20 right-10 w-36 h-12 rounded-full bg-white/80 shadow-lg fp-cloud"
+        className="pointer-events-none absolute top-20 right-10 w-36 h-12 rounded-full bg-white/80 shadow-lg fp-welcome-cloud"
         style={{ animationDelay: '-3s' }}
       />
       <div
-        className="pointer-events-none absolute top-40 left-1/4 w-24 h-8 rounded-full bg-white/70 fp-cloud"
+        className="pointer-events-none absolute top-40 left-1/4 w-24 h-8 rounded-full bg-white/70 fp-welcome-cloud"
         style={{ animationDelay: '-5s' }}
       />
 
       {/* Grassy Island Hill Base */}
       <svg
         viewBox="0 0 1440 220"
-        className="pointer-events-none absolute bottom-0 inset-x-0 w-full h-36 sm:h-48"
+        className="pointer-events-none absolute bottom-0 -left-4 w-[calc(100%+2rem)] h-36 sm:h-48 fp-welcome-hill"
         preserveAspectRatio="none"
       >
         <path
           d="M0,120 C240,20 480,190 760,90 C1040,0 1240,150 1440,80 L1440,220 L0,220 Z"
           fill="#16a34a"
         />
+      </svg>
+      <svg
+        viewBox="0 0 1440 220"
+        className="pointer-events-none absolute bottom-0 -left-4 w-[calc(100%+2rem)] h-36 sm:h-48 fp-welcome-hill"
+        style={{ animationDelay: '-3s' }}
+        preserveAspectRatio="none"
+      >
         <path
           d="M0,155 C300,90 580,210 900,130 C1150,70 1320,160 1440,125 L1440,220 L0,220 Z"
           fill="#15803d"
@@ -79,7 +86,7 @@ export default function NameOnboardingModal({ onDone }: { onDone: () => void }) 
         <img
           src="./icons/icon-192.png"
           alt="FamilyPlayer"
-          className="w-24 h-24 rounded-3xl mx-auto shadow-xl object-cover border-4 border-[#fbbf24] fp-float"
+          className="w-24 h-24 rounded-3xl mx-auto shadow-xl object-cover border-4 border-[#fbbf24] fp-welcome-float"
         />
 
         <div className="space-y-1.5">

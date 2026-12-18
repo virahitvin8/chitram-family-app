@@ -1,7 +1,7 @@
 import type { Lang, Genre, Strings } from "./types";
 
 // ─── App Version ──────────────────────────────────────────────────────────────
-export const APP_VERSION = "3.0.0";
+export const APP_VERSION = (import.meta.env.VITE_APP_VERSION as string | undefined)?.trim() || "3.0.26";
 
 // ─── Admin ────────────────────────────────────────────────────────────────────
 // Removed hard-coded admin password & family login wall per user request.
