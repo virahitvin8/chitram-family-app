@@ -83,7 +83,7 @@ jobs:
         working-directory: ./android
         run: |
           ./gradlew assembleRelease --no-daemon
-          cp build/outputs/apk/release/app-release.apk ../FamilyPlayer.apk
+          cp app/build/outputs/apk/release/app-release.apk ../FamilyPlayer.apk
 
       - name: Create GitHub Release with APK & OTA Bundle
         uses: softprops/action-gh-release@v2
