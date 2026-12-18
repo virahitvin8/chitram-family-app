@@ -58,6 +58,7 @@ export default function ChatPage() {
   const [showSharePicker, setShowSharePicker] = useState(false);
   const [zoomImage, setZoomImage] = useState<string | null>(null);
   const [recording, setRecording] = useState(false);
+  const [micError, setMicError] = useState('');
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
 
@@ -248,6 +249,8 @@ export default function ChatPage() {
       setRecording(true);
     } catch {
       setRecording(false);
+      setMicError('Microphone permission denied or unavailable.');
+      setTimeout(() => setMicError(''), 4000);
     }
   };
 
@@ -326,6 +329,8 @@ export default function ChatPage() {
                 ? `🎬 ${thread.lastMessage.shared_media.title}`
                 : thread.lastMessage.media_type === 'image'
                 ? '📷 Photo'
+                : thread.lastMessage.media_type === 'audio'
+                ? '🎤 Voice note'
                 : thread.lastMessage.message || ''
               : thread.subtitle;
 
@@ -550,6 +555,13 @@ export default function ChatPage() {
             })
           )}
         </div>
+
+        {/* Mic Error Banner */}
+        {micError && (
+          <div className="mx-4 mb-2 px-3 py-2 rounded-xl bg-[#E50914]/15 border border-[#E50914]/30 text-xs font-bold text-[#E50914]">
+            {micError}
+          </div>
+        )}
 
         {/* Pending Share Banner */}
         {pendingShareToChat && (

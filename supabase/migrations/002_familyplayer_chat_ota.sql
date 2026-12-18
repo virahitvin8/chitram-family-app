@@ -83,6 +83,6 @@ insert into public.app_config (key, value, updated_at) values
   ('latest_version', '3.0.0', (extract(epoch from now()) * 1000)::bigint),
   ('ota_version', '3.0.0', (extract(epoch from now()) * 1000)::bigint),
   ('ota_bundle_url', 'https://virahitvin8.github.io/chitram-family-app/familyplayer-ota-bundle.zip', (extract(epoch from now()) * 1000)::bigint),
-  ('apk_download_url', 'https://github.com/virahitvin8/chitram-family-app/releases/latest/download/app-release.apk', (extract(epoch from now()) * 1000)::bigint),
+  ('apk_download_url', 'https://github.com/virahitvin8/chitram-family-app/releases/latest/download/FamilyPlayer.apk', (extract(epoch from now()) * 1000)::bigint),
   ('family_announcement', '', (extract(epoch from now()) * 1000)::bigint)
 on conflict (key) do nothing;

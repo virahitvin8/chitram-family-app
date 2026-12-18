@@ -47,7 +47,7 @@ jobs:
           {
             "version": "$VERSION",
             "bundleUrl": "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/familyplayer-ota-bundle.zip",
-            "apkUrl": "https://github.com/${{ github.repository }}/releases/latest/download/app-release.apk",
+            "apkUrl": "https://github.com/${{ github.repository }}/releases/latest/download/FamilyPlayer.apk",
             "notes": "Auto-built from commit ${{ github.sha }}",
             "publishedAt": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
           }
@@ -81,7 +81,9 @@ jobs:
 
       - name: Build Signed Android Release APK
         working-directory: ./android
-        run: ./gradlew assembleRelease --no-daemon
+        run: |
+          ./gradlew assembleRelease --no-daemon
+          cp build/outputs/apk/release/app-release.apk ../FamilyPlayer.apk
 
       - name: Create GitHub Release with APK & OTA Bundle
         uses: softprops/action-gh-release@v2
@@ -91,7 +93,7 @@ jobs:
           draft: false
           prerelease: false
           files: |
-            android/app/build/outputs/apk/release/app-release.apk
+            FamilyPlayer.apk
             familyplayer-ota-bundle.zip
           body: |
             ## FamilyPlayer v${{ steps.ota.outputs.version }}

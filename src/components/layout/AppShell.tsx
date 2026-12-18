@@ -164,7 +164,7 @@ export default function AppShell({ children, unreadChatCount }: AppShellProps) {
               alt="FamilyPlayer"
               className="w-9 h-9 rounded-xl object-cover shadow-md"
             />
-            <span className="font-extrabold text-base">{t.appName}</span>
+            <span className="hidden sm:inline font-extrabold text-base">{t.appName}</span>
           </button>
 
           <div className="flex items-center gap-1">

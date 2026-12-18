@@ -4,6 +4,7 @@ import { Volume2, VolumeX, Share2, BookmarkPlus, Heart, Play } from 'lucide-reac
 import { supabase } from '../../lib/supabase';
 import { useAppStore } from '../../store/useAppStore';
 import { addVaultItem } from '../../services/vaultService';
+import { normalizeMediaLink } from '../../services/linkNormalizer';
 
 interface ShortFeedItem {
   id: string;
@@ -59,13 +60,26 @@ export default function ShortsPage() {
           .order('created_at', { ascending: false })
           .limit(30);
         if (data && data.length > 0) {
-          const mapped: ShortFeedItem[] = data.map((r: any) => ({
-            id: String(r.id),
-            title: r.caption || 'Family Reel',
-            creator: r.creator_name || 'Family Member',
-            videoUrl: r.video_url,
-            likes: Array.isArray(r.likes) ? r.likes.length : 0,
-          }));
+          const mapped: ShortFeedItem[] = data.map((r: any) => {
+            let isYouTube = false;
+            let youtubeId: string | undefined;
+            try {
+              const norm = normalizeMediaLink(r.video_url || '');
+              if (norm.sourceType === 'youtube_short' || norm.sourceType === 'youtube_video') {
+                isYouTube = true;
+                youtubeId = norm.externalId;
+              }
+            } catch {}
+            return {
+              id: String(r.id),
+              title: r.caption || 'Family Reel',
+              creator: r.creator_name || 'Family Member',
+              videoUrl: r.video_url,
+              isYouTube,
+              youtubeId,
+              likes: Array.isArray(r.likes) ? r.likes.length : 0,
+            };
+          });
           return [...mapped, ...BUILTIN_SHORTS];
         }
       } catch {}
@@ -84,6 +98,21 @@ export default function ShortsPage() {
     };
     el.addEventListener('scroll', onScroll, { passive: true });
     return () => el.removeEventListener('scroll', onScroll);
+  }, [activeIndex, items.length]);
+
+  useEffect(() => {
+    const onRemote = (e: Event) => {
+      const action = (e as CustomEvent<string>).detail;
+      const el = containerRef.current;
+      if (!el) return;
+      if (action === 'next' && activeIndex < items.length - 1) {
+        el.scrollTo({ top: (activeIndex + 1) * el.clientHeight, behavior: 'smooth' });
+      } else if (action === 'prev' && activeIndex > 0) {
+        el.scrollTo({ top: (activeIndex - 1) * el.clientHeight, behavior: 'smooth' });
+      }
+    };
+    window.addEventListener('fp-remote-action', onRemote);
+    return () => window.removeEventListener('fp-remote-action', onRemote);
   }, [activeIndex, items.length]);
 
   const handleSave = async (item: ShortFeedItem) => {

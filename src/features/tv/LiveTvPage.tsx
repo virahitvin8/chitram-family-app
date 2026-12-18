@@ -191,6 +191,21 @@ export default function LiveTvPage() {
       : safeChannels.filter((c) => c.category === category);
 
   useEffect(() => {
+    setActiveIndex(0);
+    swiperRef.current?.slideTo(0, 0);
+  }, [activeBracket]);
+
+  useEffect(() => {
+    const onRemote = (e: Event) => {
+      const action = (e as CustomEvent<string>).detail;
+      if (action === 'next') swiperRef.current?.slideNext();
+      if (action === 'prev') swiperRef.current?.slidePrev();
+    };
+    window.addEventListener('fp-remote-action', onRemote);
+    return () => window.removeEventListener('fp-remote-action', onRemote);
+  }, []);
+
+  useEffect(() => {
     if (activeTvChannel && filteredChannels.length > 0) {
       const idx = filteredChannels.findIndex((c) => c.url === activeTvChannel.url);
       if (idx >= 0) {
@@ -206,6 +221,33 @@ export default function LiveTvPage() {
     return (
       <div className="h-[calc(100dvh-140px)] rounded-3xl bg-[#16161D] border border-[#272733] flex items-center justify-center">
         <p className="text-[#A1A1AA] font-semibold">Loading Live TV channels...</p>
+      </div>
+    );
+  }
+
+  if (filteredChannels.length === 0) {
+    return (
+      <div className="h-[calc(100dvh-140px)] rounded-3xl bg-[#16161D] border border-[#272733] flex flex-col items-center justify-center p-6 text-center space-y-4">
+        <div className="w-16 h-16 rounded-2xl bg-[#20202A] flex items-center justify-center text-[#3B82F6]">
+          <Tv className="w-8 h-8" />
+        </div>
+        <div className="space-y-1">
+          <h2 className="text-xl font-extrabold text-[#F4F4F6]">No channels in this category</h2>
+          <p className="text-sm text-[#A1A1AA]">
+            No age-appropriate Live TV channels match the current filter.
+          </p>
+        </div>
+        {category !== 'All' && (
+          <button
+            onClick={() => {
+              setCategory('All');
+              setActiveIndex(0);
+            }}
+            className="min-h-[48px] px-5 rounded-xl bg-[#E50914] text-white font-bold text-sm"
+          >
+            Show All Channels
+          </button>
+        )}
       </div>
     );
   }

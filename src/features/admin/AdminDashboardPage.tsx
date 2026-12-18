@@ -26,6 +26,7 @@ import {
   type OtaCheckResult,
 } from '../../services/otaService';
 import { getCustomIptvSources, saveCustomIptvSources } from '../../services/tvService';
+import { isSafeHttpUrl } from '../../services/linkNormalizer';
 import { useAppStore } from '../../store/useAppStore';
 
 export default function AdminDashboardPage() {
@@ -103,7 +104,10 @@ export default function AdminDashboardPage() {
 
   const handleAddM3u = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!m3uUrl.trim().startsWith('http')) return;
+    if (!isSafeHttpUrl(m3uUrl.trim())) {
+      setStatusMsg('Please enter a valid http/https M3U URL.');
+      return;
+    }
     const next = [
       ...customSources,
       {

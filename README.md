@@ -27,7 +27,7 @@ flowchart TD
     CI --> ZIP["Package dist/ into\nfamilyplayer-ota-bundle.zip\n+ ota-manifest.json"]
     CI --> APK["Sign Android Release APK\n(com.ngrk.chitram)"]
     ZIP --> PAGES["Deploy to GitHub Pages\n(gh-pages)"]
-    APK --> REL["Publish GitHub Release\n(app-release.apk)"]
+    APK --> REL["Publish GitHub Release\n(FamilyPlayer.apk)"]
     PAGES --> APP["Installed Mobile App\n(@capgo/capacitor-updater)"]
     APP --> DONE["Updates Automatically\nWithout Reinstalling APK!"]
 ```
@@ -67,7 +67,7 @@ sequenceDiagram
 ## User Guide vs Admin Guide
 
 ### For Family Members (User Point of View)
-1. **Install:** Download `app-release.apk` from the latest GitHub Release (updates existing Chitram in-place) or open the GitHub Pages URL and tap **Add to Home Screen**.
+1. **Install:** Download `FamilyPlayer.apk` from the latest GitHub Release (updates existing Chitram in-place) or open the GitHub Pages URL and tap **Add to Home Screen**.
 2. **Enter Your Name:** Type your name on the welcome screen — no password needed.
 3. **Watch & Learn:** Use **Home**, **Live TV** (swipe ↑↓ or tap **Channels**), **Shorts**, **Vault**, and **Hub**.
 4. **Chat:** Open **Chat** → **Family Group** to talk to everyone, or tap any member's name for private 1-on-1 DMs. Use the camera/mic/film buttons to send photos, voice notes, or movies.

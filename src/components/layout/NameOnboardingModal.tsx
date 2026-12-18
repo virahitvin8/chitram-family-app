@@ -83,7 +83,7 @@ export default function NameOnboardingModal({ onDone }: { onDone: () => void }) 
         />
 
         <div className="space-y-1.5">
-          <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#22c55e] text-white text-xs font-extrabold shadow-sm">
+          <div className="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full bg-[#22c55e] text-[#052e16] text-xs font-extrabold shadow-sm">
             <Sparkles className="w-3.5 h-3.5" />
             FamilyPlayer Island
           </div>
@@ -114,7 +114,7 @@ export default function NameOnboardingModal({ onDone }: { onDone: () => void }) 
 
           <button
             type="submit"
-            className="w-full min-h-[60px] rounded-2xl bg-[#22C55E] text-white text-xl font-bold flex items-center justify-center gap-2 tracking-wide"
+            className="w-full min-h-[60px] rounded-2xl bg-[#22C55E] text-[#052e16] text-xl font-bold flex items-center justify-center gap-2 tracking-wide"
           >
             Let’s Play & Watch
             <ArrowRight className="w-6 h-6" />

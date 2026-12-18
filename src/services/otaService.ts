@@ -26,7 +26,7 @@ const DEFAULT_MANIFEST_URL =
   'https://virahitvin8.github.io/chitram-family-app/ota-manifest.json';
 
 const DEFAULT_APK_URL =
-  'https://github.com/virahitvin8/chitram-family-app/releases/latest/download/app-release.apk';
+  'https://github.com/virahitvin8/chitram-family-app/releases/latest/download/FamilyPlayer.apk';
 
 const APPLIED_OTA_VERSION_KEY = 'fp_applied_ota_version';
 

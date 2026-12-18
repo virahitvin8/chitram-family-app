@@ -134,6 +134,9 @@ function FamilyPlayerRoot() {
           const v = document.querySelector('video');
           if (v) v.muted = !v.muted;
         }
+        if (cmd.action === 'next' || cmd.action === 'prev') {
+          window.dispatchEvent(new CustomEvent('fp-remote-action', { detail: cmd.action }));
+        }
       }
     });
     return () => {
@@ -238,7 +241,11 @@ function FamilyPlayerRoot() {
             <Megaphone className="w-4 h-4 flex-shrink-0" />
             <span>{announcement}</span>
           </div>
-          <button onClick={() => setAnnouncement('')} aria-label="Dismiss announcement">
+          <button
+            onClick={() => setAnnouncement('')}
+            aria-label="Dismiss announcement"
+            className="min-w-[48px] min-h-[48px] flex items-center justify-center rounded-xl"
+          >
             <X className="w-4 h-4" />
           </button>
         </div>

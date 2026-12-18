@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   Download,
   Lock,
+  BookOpen,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { useProfileStore } from '../../store/useProfileStore';
@@ -17,13 +18,21 @@ import { NGRK_FAMILIES } from '../../app/constants';
 import { saveParentPin, clearParentPin, hasParentPin } from '../../lib/pin';
 import { getYouTubeApiKey, setCustomYouTubeApiKey } from '../../services/youtubeService';
 import { getCustomIptvSources, saveCustomIptvSources } from '../../services/tvService';
+import { isSafeHttpUrl } from '../../services/linkNormalizer';
 import { checkForOtaUpdate, getCurrentAppVersion, type OtaCheckResult } from '../../services/otaService';
 import { getTodayMinutes } from '../../services/screenTime';
 import ParentGate from '../../components/layout/ParentGate';
 
 export default function SettingsPage() {
-  const { userName, setUserName, lang, setLang, notificationsEnabled, setNotificationsEnabled } =
-    useAppStore();
+  const {
+    userName,
+    setUserName,
+    lang,
+    setLang,
+    notificationsEnabled,
+    setNotificationsEnabled,
+    setActiveTab,
+  } = useAppStore();
   const { activeBracket, setShowProfilePicker, getActiveProfile } = useProfileStore();
   const profile = getActiveProfile();
 
@@ -55,7 +64,10 @@ export default function SettingsPage() {
 
   const handleAddM3u = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!m3uUrl.trim().startsWith('http')) return;
+    if (!isSafeHttpUrl(m3uUrl.trim())) {
+      setMsg('Please enter a valid http/https M3U URL.');
+      return;
+    }
     const next = [
       ...customSources,
       {
@@ -89,7 +101,17 @@ export default function SettingsPage() {
 
   return (
     <div className="space-y-6 pb-8 max-w-3xl">
-      <h1 className="text-2xl font-extrabold text-[#F4F4F6]">Settings & Parent Controls</h1>
+      {/* Header */}
+      <div className="flex items-center justify-between flex-wrap gap-3">
+        <h1 className="text-2xl font-extrabold text-[#F4F4F6]">Settings & Parent Controls</h1>
+        <button
+          onClick={() => setActiveTab('guide')}
+          className="min-h-[48px] px-4 rounded-xl bg-[#20202A] text-[#F4F4F6] text-sm font-bold flex items-center gap-2"
+        >
+          <BookOpen className="w-4 h-4 text-[#3B82F6]" />
+          How It Works
+        </button>
+      </div>
 
       {msg && (
         <div className="rounded-xl bg-[#22C55E]/15 border border-[#22C55E]/30 px-4 py-3 text-sm text-[#22C55E] font-semibold flex items-center gap-2">
