@@ -11,6 +11,7 @@ import { filterChannelsForBracket } from '../../services/m3uParser';
 import { useProfileStore } from '../../store/useProfileStore';
 import { useAppStore } from '../../store/useAppStore';
 import type { IptvChannel, TvCategory } from '../../types/tv';
+import JumpingLogoLoader from '../../components/layout/JumpingLogoLoader';
 
 const CATEGORIES: TvCategory[] = [
   'All',
@@ -220,7 +221,7 @@ export default function LiveTvPage() {
   if (isLoading) {
     return (
       <div className="h-[calc(100dvh-140px)] rounded-3xl bg-[#16161D] border border-[#272733] flex items-center justify-center">
-        <p className="text-[#A1A1AA] font-semibold">Loading Live TV channels...</p>
+        <JumpingLogoLoader label="Loading Live TV Channels..." />
       </div>
     );
   }

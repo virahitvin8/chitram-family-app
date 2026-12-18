@@ -120,7 +120,41 @@ button:active:not(:disabled) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fp-float, .fp-cloud, .fp-pop {
+  .fp-float, .fp-cloud, .fp-pop, .fp-jump-logo, .fp-jump-shadow {
     animation: none !important;
   }
+}
+
+/* Linux / KDE-style bouncing jumping app logo loader */
+@keyframes fp-jump {
+  0%, 100% {
+    transform: translateY(0) scaleX(1.06) scaleY(0.94);
+  }
+  45% {
+    transform: translateY(-22px) scaleX(0.96) scaleY(1.05);
+  }
+  70% {
+    transform: translateY(-4px) scaleX(1) scaleY(1);
+  }
+}
+
+@keyframes fp-jump-shadow {
+  0%, 100% {
+    transform: scaleX(1.1);
+    opacity: 0.55;
+  }
+  45% {
+    transform: scaleX(0.65);
+    opacity: 0.22;
+  }
+}
+
+.fp-jump-logo {
+  animation: fp-jump 0.85s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+  will-change: transform;
+}
+
+.fp-jump-shadow {
+  animation: fp-jump-shadow 0.85s ease-in-out infinite;
+  will-change: transform, opacity;
 }

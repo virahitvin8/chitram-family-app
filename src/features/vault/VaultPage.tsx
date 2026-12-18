@@ -11,6 +11,7 @@ import {
 import { normalizeMediaLink } from '../../services/linkNormalizer';
 import { useAppStore } from '../../store/useAppStore';
 import VideoCard from '../../components/cards/VideoCard';
+import JumpingLogoLoader from '../../components/layout/JumpingLogoLoader';
 
 const COLLECTIONS = ['All', 'Movies', 'Family', 'Cartoons', 'Learning', 'Telugu'];
 
@@ -162,11 +163,7 @@ export default function VaultPage() {
 
       {/* Grid */}
       {isLoading ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {[1, 2, 3].map((n) => (
-            <div key={n} className="h-56 rounded-2xl bg-[#16161D] animate-pulse border border-[#272733]" />
-          ))}
-        </div>
+        <JumpingLogoLoader label="Loading Family Movie Vault..." />
       ) : filtered.length === 0 ? (
         <div className="rounded-3xl bg-[#16161D] border border-[#272733] p-10 text-center space-y-3">
           <p className="text-lg font-bold text-[#F4F4F6]">No items in this collection yet</p>

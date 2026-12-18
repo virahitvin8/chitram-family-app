@@ -5,6 +5,7 @@ import { searchYouTube } from '../../services/youtubeService';
 import { normalizeMediaLink } from '../../services/linkNormalizer';
 import { useAppStore } from '../../store/useAppStore';
 import VideoCard from '../../components/cards/VideoCard';
+import JumpingLogoLoader from '../../components/layout/JumpingLogoLoader';
 
 const QUICK_TOPICS = [
   'Telugu Family Comedy',
@@ -189,11 +190,7 @@ export default function YouTubePage() {
           </div>
 
           {isFetching ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {[1, 2, 3, 4, 5, 6].map((n) => (
-                <div key={n} className="h-56 rounded-2xl bg-[#16161D] animate-pulse" />
-              ))}
-            </div>
+            <JumpingLogoLoader label="Loading YouTube..." />
           ) : ytResponse?.errorNote ? (
             <div className="rounded-2xl bg-[#16161D] border border-[#272733] p-5 text-sm text-[#A1A1AA]">
               {ytResponse.errorNote}
