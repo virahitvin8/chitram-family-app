@@ -22,19 +22,6 @@ allprojects {
         google()
         mavenCentral()
     }
-    // Fix: Kotlin stdlib-jdk7 and stdlib-jdk8 are merged into stdlib 1.8+
-    // Without this, Capacitor's transitive deps cause duplicate class errors
-    configurations.all {
-        resolutionStrategy {
-            force 'org.jetbrains.kotlin:kotlin-stdlib:1.8.22'
-            force 'org.jetbrains.kotlin:kotlin-stdlib-common:1.8.22'
-            eachDependency { DependencyResolveDetails details ->
-                if (details.requested.group == 'org.jetbrains.kotlin') {
-                    details.useVersion '1.8.22'
-                }
-            }
-        }
-    }
 }
 
 task clean(type: Delete) {
