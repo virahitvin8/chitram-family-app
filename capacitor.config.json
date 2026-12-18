@@ -1,20 +1,23 @@
 {
   "appId": "com.ngrk.chitram",
-  "appName": "Chitram",
+  "appName": "FamilyPlayer",
   "webDir": "dist",
-  "backgroundColor": "#07091a",
+  "backgroundColor": "#0B0B0F",
   "ios": {
     "contentInset": "always"
   },
   "android": {
-    "backgroundColor": "#07091a"
+    "backgroundColor": "#0B0B0F"
   },
   "plugins": {
     "SplashScreen": {
       "launchShowDuration": 0,
-      "backgroundColor": "#07091a",
+      "backgroundColor": "#0B0B0F",
       "androidSplashResourceName": "splash",
       "androidScaleType": "CENTER_CROP"
+    },
+    "CapacitorUpdater": {
+      "autoUpdate": false
     }
   },
   "server": {

@@ -1,7 +1,7 @@
 import type { Lang, Genre, Strings } from "./types";
 
 // ─── App Version ──────────────────────────────────────────────────────────────
-export const APP_VERSION = "2.0.0";
+export const APP_VERSION = "3.0.0";
 
 // ─── Admin ────────────────────────────────────────────────────────────────────
 export const ADMIN_PASSWORD = "chitram2024";

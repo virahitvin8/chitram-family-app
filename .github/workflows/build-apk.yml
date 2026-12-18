@@ -1,22 +1,19 @@
-name: Build and Release Android APK
+name: Build PWA, OTA Bundle & Android Release APK
 
 on:
   push:
     branches:
       - main
-    # Optional: trigger only when src/ or android/ changes
-    # paths:
-    #   - 'src/**'
-    #   - 'android/**'
-    #   - 'package.json'
-  workflow_dispatch: # Allows manual trigger from GitHub UI
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
 
 jobs:
-  build:
+  build-and-release:
     runs-on: ubuntu-latest
-    permissions:
-      contents: write # Needed to create releases
-
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -30,10 +27,39 @@ jobs:
       - name: Install npm dependencies
         run: npm ci
 
-      - name: Build Web App (Vite)
-        run: npm run build
+      - name: Typecheck & Build Web App (Vite)
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_YOUTUBE_API_KEY: ${{ secrets.VITE_YOUTUBE_API_KEY }}
+        run: |
+          npm run typecheck
+          npm run build
 
-      - name: Sync Capacitor
+      - name: Package OTA Bundle & Generate ota-manifest.json
+        id: ota
+        run: |
+          VERSION="3.0.${{ github.run_number }}"
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          (cd dist && zip -r ../familyplayer-ota-bundle.zip .)
+          cp familyplayer-ota-bundle.zip dist/familyplayer-ota-bundle.zip
+          cat <<EOF > dist/ota-manifest.json
+          {
+            "version": "$VERSION",
+            "bundleUrl": "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/familyplayer-ota-bundle.zip",
+            "apkUrl": "https://github.com/${{ github.repository }}/releases/latest/download/app-release.apk",
+            "notes": "Auto-built from commit ${{ github.sha }}",
+            "publishedAt": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
+          }
+          EOF
+
+      - name: Deploy PWA & OTA Manifest to GitHub Pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./dist
+
+      - name: Sync Capacitor Android
         run: npx cap sync android
 
       - name: Set up JDK 21
@@ -49,25 +75,21 @@ jobs:
       - name: Make gradlew executable
         run: chmod +x android/gradlew
 
-      - name: Build Android Release APK
+      - name: Build Signed Android Release APK
         working-directory: ./android
         run: ./gradlew assembleRelease --no-daemon
 
-      - name: Get current date for release tag
-        id: date
-        run: echo "date=$(date +'%Y.%m.%d-%H%M')" >> $GITHUB_OUTPUT
-
-      - name: Create GitHub Release and Upload APK
+      - name: Create GitHub Release with APK & OTA Bundle
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: release-${{ steps.date.outputs.date }}
-          name: Chitram App Release ${{ steps.date.outputs.date }}
+          tag_name: v${{ steps.ota.outputs.version }}
+          name: FamilyPlayer v${{ steps.ota.outputs.version }}
           draft: false
           prerelease: false
-          files: android/app/build/outputs/apk/release/app-release.apk
+          files: |
+            android/app/build/outputs/apk/release/app-release.apk
+            familyplayer-ota-bundle.zip
           body: |
-            ## Chitram Family Movie App
-            Download the `app-release.apk` below and install it on your Android device.
-            
-            - Built automatically by GitHub Actions.
-            - Includes live Supabase Real-time connection.
+            ## FamilyPlayer v${{ steps.ota.outputs.version }}
+            - **Automatic OTA:** Existing installed apps automatically pull the new web bundle without reinstalling.
+            - **Chitram Upgrade:** Signed with the existing Chitram release keystore (`com.ngrk.chitram`) for seamless in-place APK upgrades.

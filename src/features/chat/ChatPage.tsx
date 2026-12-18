@@ -1,0 +1,606 @@
+import { useState, useEffect, useRef, useMemo } from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  Send,
+  Users,
+  Image as ImageIcon,
+  Film,
+  Reply,
+  Smile,
+  ArrowLeft,
+  Play,
+  Tv,
+  ExternalLink,
+  X,
+  Search,
+} from 'lucide-react';
+import { supabase } from '../../lib/supabase';
+import { useAppStore } from '../../store/useAppStore';
+import {
+  FAMILY_GROUP_ID,
+  buildDmChannelId,
+  fetchAllChatMessages,
+  getKnownFamilyMembers,
+  getUnreadCountForChannel,
+  markChannelRead,
+  registerFamilyUserPresence,
+  sendChatMessage,
+  toggleChatReaction,
+} from '../../services/chatService';
+import { fetchVaultItems } from '../../services/vaultService';
+import { getFamilyColorHex } from '../../app/constants';
+import type { ChatMessage, ChatThread, SharedMediaPayload } from '../../types/chat';
+
+const QUICK_EMOJIS = ['❤️', '😂', '🔥', '👍', '🎬', '🙏'];
+
+function formatTime(ts: number): string {
+  return new Date(ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+}
+
+export default function ChatPage() {
+  const queryClient = useQueryClient();
+  const {
+    userName,
+    pendingShareToChat,
+    clearPendingShare,
+    openWatchItem,
+    setActiveTab,
+  } = useAppStore();
+
+  const [activeChannelId, setActiveChannelId] = useState<string>(FAMILY_GROUP_ID);
+  const [mobileShowThread, setMobileShowThread] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+  const [text, setText] = useState('');
+  const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
+  const [showEmojiFor, setShowEmojiFor] = useState<string | null>(null);
+  const [showSharePicker, setShowSharePicker] = useState(false);
+  const [zoomImage, setZoomImage] = useState<string | null>(null);
+
+  const scrollRef = useRef<HTMLDivElement>(null);
+
+  const { data: messages = [] } = useQuery({
+    queryKey: ['chat-messages'],
+    queryFn: fetchAllChatMessages,
+    refetchInterval: 15000,
+  });
+
+  const { data: vaultItems = [] } = useQuery({
+    queryKey: ['vault-items'],
+    queryFn: fetchVaultItems,
+  });
+
+  useEffect(() => {
+    registerFamilyUserPresence(userName);
+  }, [userName]);
+
+  // Mark active channel read when opened or new messages arrive
+  useEffect(() => {
+    markChannelRead(activeChannelId);
+  }, [activeChannelId, messages.length]);
+
+  // Auto-open thread if user clicked "Share to Chat" from another screen
+  useEffect(() => {
+    if (pendingShareToChat) {
+      setMobileShowThread(true);
+    }
+  }, [pendingShareToChat]);
+
+  // Auto-scroll to bottom when messages in active channel change
+  const channelMessages = useMemo(
+    () => messages.filter((m) => (m.channel_id || FAMILY_GROUP_ID) === activeChannelId),
+    [messages, activeChannelId]
+  );
+
+  useEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+    }
+  }, [channelMessages.length, activeChannelId]);
+
+  const members = useMemo(() => {
+    const known = getKnownFamilyMembers();
+    const extraSenders = new Set(messages.map((m) => m.sender_name).filter(Boolean));
+    for (const s of extraSenders) {
+      if (!known.some((k) => k.name.toLowerCase() === s.toLowerCase())) {
+        known.push({
+          name: s,
+          avatarEmoji: s[0].toUpperCase(),
+          lastSeen: Date.now(),
+        });
+      }
+    }
+    return known.filter((m) => m.name.toLowerCase() !== userName.toLowerCase());
+  }, [messages, userName]);
+
+  const threads: ChatThread[] = useMemo(() => {
+    const groupMsgs = messages.filter((m) => (m.channel_id || FAMILY_GROUP_ID) === FAMILY_GROUP_ID);
+    const groupThread: ChatThread = {
+      id: FAMILY_GROUP_ID,
+      type: 'group',
+      title: 'Family Group (Everyone)',
+      subtitle: `${members.length + 1} family members`,
+      avatar: '👨‍👩‍👧‍👦',
+      lastMessage: groupMsgs[groupMsgs.length - 1],
+      unreadCount:
+        activeChannelId === FAMILY_GROUP_ID
+          ? 0
+          : getUnreadCountForChannel(FAMILY_GROUP_ID, messages, userName),
+    };
+
+    const dmThreads: ChatThread[] = members.map((member) => {
+      const dmId = buildDmChannelId(userName, member.name);
+      const dmMsgs = messages.filter((m) => m.channel_id === dmId);
+      return {
+        id: dmId,
+        type: 'dm',
+        title: member.name,
+        subtitle: member.surname ? `${member.surname} Family` : 'Personal Chat',
+        avatar: member.avatarEmoji,
+        peerName: member.name,
+        lastMessage: dmMsgs[dmMsgs.length - 1],
+        unreadCount:
+          activeChannelId === dmId ? 0 : getUnreadCountForChannel(dmId, messages, userName),
+        online: true,
+      };
+    });
+
+    const all = [groupThread, ...dmThreads];
+    if (!searchTerm.trim()) return all;
+    const q = searchTerm.toLowerCase();
+    return all.filter((t) => t.title.toLowerCase().includes(q));
+  }, [messages, members, userName, activeChannelId, searchTerm]);
+
+  const activeThread = threads.find((t) => t.id === activeChannelId) || threads[0];
+
+  const handleSelectThread = (id: string) => {
+    setActiveChannelId(id);
+    markChannelRead(id);
+    setMobileShowThread(true);
+  };
+
+  const handleSendText = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!text.trim() && !pendingShareToChat) return;
+
+    await sendChatMessage({
+      channelId: activeChannelId,
+      senderName: userName,
+      message: text.trim() || undefined,
+      sharedMedia: pendingShareToChat || undefined,
+      replyTo: replyTo?.id,
+    });
+    setText('');
+    setReplyTo(null);
+    if (pendingShareToChat) clearPendingShare();
+    await queryClient.invalidateQueries({ queryKey: ['chat-messages'] });
+  };
+
+  const handlePhotoUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = async (ev) => {
+      const dataUrl = String(ev.target?.result || '');
+      if (!dataUrl) return;
+      await sendChatMessage({
+        channelId: activeChannelId,
+        senderName: userName,
+        mediaUrl: dataUrl,
+        mediaType: 'image',
+      });
+      await queryClient.invalidateQueries({ queryKey: ['chat-messages'] });
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const handleShareMedia = async (payload: SharedMediaPayload) => {
+    await sendChatMessage({
+      channelId: activeChannelId,
+      senderName: userName,
+      sharedMedia: payload,
+    });
+    setShowSharePicker(false);
+    await queryClient.invalidateQueries({ queryKey: ['chat-messages'] });
+  };
+
+  const handleOpenSharedCard = (shared: SharedMediaPayload) => {
+    if (shared.kind === 'media') {
+      openWatchItem({
+        id: shared.id,
+        title: shared.title,
+        sourceType: shared.sourceType || 'direct_video',
+        sourceUrl: shared.url,
+        thumbnailUrl: shared.thumbnailUrl,
+        downloadable: shared.sourceType === 'direct_video' || shared.sourceType === 'google_drive',
+      });
+    } else if (shared.kind === 'tv') {
+      setActiveTab('livetv');
+    } else {
+      window.open(shared.url, '_blank', 'noopener,noreferrer');
+    }
+  };
+
+  const handleReact = async (msg: ChatMessage, emoji: string) => {
+    await toggleChatReaction(msg, emoji, userName);
+    setShowEmojiFor(null);
+    await queryClient.invalidateQueries({ queryKey: ['chat-messages'] });
+  };
+
+  return (
+    <div className="h-[calc(100dvh-132px)] md:h-[calc(100dvh-48px)] rounded-3xl bg-[#16161D] border border-[#272733] overflow-hidden flex">
+      {/* Left Pane: Group + Personal Chats List */}
+      <aside
+        className={`w-full md:w-80 lg:w-96 border-r border-[#272733] flex flex-col bg-[#111117] ${
+          mobileShowThread ? 'hidden md:flex' : 'flex'
+        }`}
+      >
+        <div className="p-4 border-b border-[#272733] space-y-3">
+          <div className="flex items-center justify-between">
+            <h1 className="text-xl font-extrabold text-[#F4F4F6]">Family Chat</h1>
+            <span className="px-2.5 py-1 rounded-lg bg-[#22C55E]/15 text-[#22C55E] text-xs font-bold">
+              {userName}
+            </span>
+          </div>
+          <div className="relative">
+            <Search className="w-4 h-4 text-[#A1A1AA] absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder="Search family chats..."
+              className="w-full min-h-[44px] pl-10 pr-3 rounded-xl bg-[#0B0B0F] border border-[#272733] text-sm text-[#F4F4F6] focus:outline-none focus:border-[#3B82F6]"
+            />
+          </div>
+        </div>
+
+        <div className="flex-1 overflow-y-auto divide-y divide-[#272733]/50">
+          {threads.map((thread) => {
+            const isSelected = thread.id === activeChannelId;
+            const lastPreview = thread.lastMessage
+              ? thread.lastMessage.shared_media
+                ? `🎬 ${thread.lastMessage.shared_media.title}`
+                : thread.lastMessage.media_type === 'image'
+                ? '📷 Photo'
+                : thread.lastMessage.message || ''
+              : thread.subtitle;
+
+            return (
+              <button
+                key={thread.id}
+                onClick={() => handleSelectThread(thread.id)}
+                className={`w-full p-4 flex items-center gap-3.5 text-left transition-colors min-h-[72px] ${
+                  isSelected ? 'bg-[#20202A]' : 'hover:bg-[#16161D]'
+                }`}
+              >
+                <div
+                  className="w-12 h-12 rounded-2xl flex items-center justify-center text-lg font-extrabold flex-shrink-0"
+                  style={{
+                    backgroundColor:
+                      thread.type === 'group'
+                        ? '#E5091425'
+                        : `${getFamilyColorHex(thread.title)}25`,
+                    color:
+                      thread.type === 'group' ? '#E50914' : getFamilyColorHex(thread.title),
+                  }}
+                >
+                  {thread.type === 'group' ? <Users className="w-6 h-6" /> : thread.avatar}
+                </div>
+
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold text-[#F4F4F6] truncate">{thread.title}</span>
+                    {thread.lastMessage && (
+                      <span className="text-[11px] text-[#A1A1AA] flex-shrink-0">
+                        {formatTime(thread.lastMessage.timestamp)}
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex items-center justify-between gap-2 mt-0.5">
+                    <span className="text-xs text-[#A1A1AA] truncate">{lastPreview}</span>
+                    {thread.unreadCount > 0 && (
+                      <span className="min-w-[22px] h-[22px] px-1.5 rounded-full bg-[#22C55E] text-black text-[11px] font-extrabold flex items-center justify-center">
+                        {thread.unreadCount}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </aside>
+
+      {/* Right Pane: Active Chat Thread */}
+      <section
+        className={`flex-1 flex flex-col bg-[#0B0B0F] ${
+          mobileShowThread ? 'flex' : 'hidden md:flex'
+        }`}
+      >
+        {/* Thread Header */}
+        <div className="p-4 border-b border-[#272733] bg-[#16161D] flex items-center gap-3">
+          <button
+            onClick={() => setMobileShowThread(false)}
+            className="md:hidden min-w-[48px] min-h-[48px] rounded-xl bg-[#20202A] flex items-center justify-center text-white"
+            aria-label="Back to chats"
+          >
+            <ArrowLeft className="w-5 h-5" />
+          </button>
+
+          <div className="w-11 h-11 rounded-2xl bg-[#20202A] flex items-center justify-center text-lg font-extrabold text-[#F4F4F6]">
+            {activeThread?.type === 'group' ? (
+              <Users className="w-5 h-5 text-[#E50914]" />
+            ) : (
+              activeThread?.avatar
+            )}
+          </div>
+          <div className="flex-1 min-w-0">
+            <h2 className="font-extrabold text-[#F4F4F6] truncate">{activeThread?.title}</h2>
+            <p className="text-xs text-[#22C55E]">{activeThread?.subtitle} • Live</p>
+          </div>
+        </div>
+
+        {/* Messages Area */}
+        <div ref={scrollRef} className="flex-1 overflow-y-auto p-4 space-y-3">
+          {channelMessages.length === 0 ? (
+            <div className="h-full flex flex-col items-center justify-center text-center p-6 text-[#A1A1AA]">
+              <p className="text-base font-bold text-[#F4F4F6]">Start the conversation!</p>
+              <p className="text-xs mt-1">
+                Send a message, share a photo, or share a movie/TV link from FamilyPlayer.
+              </p>
+            </div>
+          ) : (
+            channelMessages.map((msg) => {
+              const isMine = msg.sender_name.toLowerCase() === userName.toLowerCase();
+              const repliedMsg = msg.reply_to
+                ? channelMessages.find((m) => m.id === msg.reply_to)
+                : null;
+
+              return (
+                <div
+                  key={msg.id}
+                  className={`flex flex-col ${isMine ? 'items-end' : 'items-start'}`}
+                >
+                  <div
+                    className={`relative max-w-[85%] sm:max-w-[70%] rounded-2xl p-3.5 border ${
+                      isMine
+                        ? 'bg-[#20202A] border-[#3B82F6]/40 text-[#F4F4F6]'
+                        : 'bg-[#16161D] border-[#272733] text-[#F4F4F6]'
+                    }`}
+                  >
+                    {!isMine && activeThread?.type === 'group' && (
+                      <p
+                        className="text-xs font-extrabold mb-1"
+                        style={{ color: getFamilyColorHex(msg.sender_name) }}
+                      >
+                        {msg.sender_name}
+                      </p>
+                    )}
+
+                    {repliedMsg && (
+                      <div className="mb-2 pl-2.5 border-l-2 border-[#3B82F6] text-xs text-[#A1A1AA] bg-black/30 rounded-r-lg py-1 pr-2">
+                        <span className="font-bold">{repliedMsg.sender_name}: </span>
+                        {repliedMsg.message || 'Media'}
+                      </div>
+                    )}
+
+                    {msg.media_url && msg.media_type === 'image' && (
+                      <button
+                        onClick={() => setZoomImage(msg.media_url || null)}
+                        className="block mb-2 rounded-xl overflow-hidden"
+                      >
+                        <img
+                          src={msg.media_url}
+                          alt="Shared photo"
+                          className="max-h-64 rounded-xl object-cover"
+                        />
+                      </button>
+                    )}
+
+                    {msg.shared_media && (
+                      <button
+                        onClick={() => handleOpenSharedCard(msg.shared_media!)}
+                        className="w-full text-left mb-2 rounded-xl bg-[#0B0B0F] border border-[#272733] hover:border-[#E50914] p-3 flex items-center gap-3 transition-colors"
+                      >
+                        <div className="w-12 h-12 rounded-xl bg-[#E50914]/15 text-[#E50914] flex items-center justify-center flex-shrink-0">
+                          {msg.shared_media.kind === 'tv' ? (
+                            <Tv className="w-6 h-6 text-[#3B82F6]" />
+                          ) : msg.shared_media.kind === 'hub' ? (
+                            <ExternalLink className="w-6 h-6 text-[#22C55E]" />
+                          ) : (
+                            <Play className="w-6 h-6 fill-current" />
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-extrabold text-[#F4F4F6] truncate">
+                            {msg.shared_media.title}
+                          </p>
+                          <p className="text-xs text-[#A1A1AA] truncate">
+                            {msg.shared_media.subtitle || 'Tap to open in FamilyPlayer'}
+                          </p>
+                        </div>
+                      </button>
+                    )}
+
+                    {msg.message && (
+                      <p className="text-sm whitespace-pre-wrap break-words leading-relaxed">
+                        {msg.message}
+                      </p>
+                    )}
+
+                    <div className="flex items-center justify-between gap-3 mt-1.5">
+                      <div className="flex items-center gap-1 flex-wrap">
+                        {Object.entries(msg.reactions || {}).map(([emoji, users]) => (
+                          <button
+                            key={emoji}
+                            onClick={() => handleReact(msg, emoji)}
+                            className="px-2 py-0.5 rounded-full bg-black/40 border border-white/10 text-xs"
+                          >
+                            {emoji} {users.length}
+                          </button>
+                        ))}
+                      </div>
+                      <span className="text-[10px] text-[#A1A1AA]">{formatTime(msg.timestamp)}</span>
+                    </div>
+
+                    {/* Quick Reply / React bar */}
+                    <div className="flex items-center gap-1 mt-1.5 pt-1.5 border-t border-white/5">
+                      <button
+                        onClick={() => setReplyTo(msg)}
+                        className="text-xs text-[#A1A1AA] hover:text-white flex items-center gap-1 px-2 py-1 rounded-lg"
+                      >
+                        <Reply className="w-3.5 h-3.5" />
+                        Reply
+                      </button>
+                      <button
+                        onClick={() => setShowEmojiFor(showEmojiFor === msg.id ? null : msg.id)}
+                        className="text-xs text-[#A1A1AA] hover:text-white flex items-center gap-1 px-2 py-1 rounded-lg"
+                      >
+                        <Smile className="w-3.5 h-3.5" />
+                        React
+                      </button>
+                    </div>
+
+                    {showEmojiFor === msg.id && (
+                      <div className="flex gap-1.5 mt-2 bg-[#0B0B0F] p-1.5 rounded-xl border border-[#272733]">
+                        {QUICK_EMOJIS.map((em) => (
+                          <button
+                            key={em}
+                            onClick={() => handleReact(msg, em)}
+                            className="w-9 h-9 rounded-lg hover:bg-[#20202A] text-base"
+                          >
+                            {em}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })
+          )}
+        </div>
+
+        {/* Pending Share Banner */}
+        {pendingShareToChat && (
+          <div className="mx-4 mb-2 p-3 rounded-2xl bg-[#20202A] border border-[#3B82F6]/40 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-bold text-[#3B82F6]">READY TO SHARE TO CHAT</p>
+              <p className="text-sm font-bold text-[#F4F4F6] truncate">{pendingShareToChat.title}</p>
+            </div>
+            <button
+              onClick={clearPendingShare}
+              className="w-9 h-9 rounded-xl bg-black/40 text-[#A1A1AA] flex items-center justify-center"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Reply Preview */}
+        {replyTo && (
+          <div className="mx-4 mb-2 p-2.5 rounded-xl bg-[#16161D] border-l-4 border-[#E50914] flex items-center justify-between">
+            <div className="min-w-0 text-xs">
+              <span className="font-bold text-[#E50914]">Replying to {replyTo.sender_name}: </span>
+              <span className="text-[#A1A1AA] truncate">{replyTo.message || 'Media'}</span>
+            </div>
+            <button onClick={() => setReplyTo(null)} className="text-[#A1A1AA] p-1">
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        )}
+
+        {/* Composer */}
+        <form
+          onSubmit={handleSendText}
+          className="p-3 bg-[#16161D] border-t border-[#272733] flex items-center gap-2"
+        >
+          <label
+            className="min-w-[48px] min-h-[48px] rounded-xl bg-[#20202A] hover:bg-[#2a2a36] text-[#A1A1AA] hover:text-white flex items-center justify-center cursor-pointer"
+            title="Share Photo"
+          >
+            <ImageIcon className="w-5 h-5" />
+            <input type="file" accept="image/*" className="hidden" onChange={handlePhotoUpload} />
+          </label>
+
+          <button
+            type="button"
+            onClick={() => setShowSharePicker(true)}
+            className="min-w-[48px] min-h-[48px] rounded-xl bg-[#20202A] hover:bg-[#2a2a36] text-[#3B82F6] flex items-center justify-center"
+            title="Share Movie or Link from FamilyPlayer"
+          >
+            <Film className="w-5 h-5" />
+          </button>
+
+          <input
+            type="text"
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            placeholder="Message family..."
+            className="flex-1 min-h-[48px] px-4 rounded-xl bg-[#0B0B0F] border border-[#272733] text-sm text-[#F4F4F6] focus:outline-none focus:border-[#E50914]"
+          />
+
+          <button
+            type="submit"
+            className="min-w-[52px] min-h-[48px] px-4 rounded-xl bg-[#E50914] text-white font-bold flex items-center justify-center"
+            aria-label="Send message"
+          >
+            <Send className="w-5 h-5" />
+          </button>
+        </form>
+      </section>
+
+      {/* Share From FamilyPlayer Modal */}
+      {showSharePicker && (
+        <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="w-full max-w-md rounded-3xl bg-[#16161D] border border-[#272733] p-5 space-y-4 max-h-[80dvh] flex flex-col">
+            <div className="flex items-center justify-between">
+              <h3 className="text-lg font-extrabold text-[#F4F4F6]">Share from FamilyPlayer</h3>
+              <button
+                onClick={() => setShowSharePicker(false)}
+                className="w-10 h-10 rounded-xl bg-[#20202A] flex items-center justify-center text-[#A1A1AA]"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-y-auto space-y-2">
+              {vaultItems.map((it) => (
+                <button
+                  key={it.id}
+                  onClick={() =>
+                    handleShareMedia({
+                      kind: 'media',
+                      id: it.id,
+                      title: it.title,
+                      subtitle: it.collection || it.sourceType,
+                      url: it.sourceUrl,
+                      sourceType: it.sourceType,
+                      thumbnailUrl: it.thumbnailUrl,
+                    })
+                  }
+                  className="w-full p-3 rounded-xl bg-[#0B0B0F] border border-[#272733] hover:border-[#E50914] text-left flex items-center gap-3"
+                >
+                  <Film className="w-5 h-5 text-[#E50914] flex-shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-bold text-[#F4F4F6] truncate">{it.title}</p>
+                    <p className="text-xs text-[#A1A1AA] truncate">{it.collection || 'Movie Vault'}</p>
+                  </div>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Image Zoom Modal */}
+      {zoomImage && (
+        <div
+          onClick={() => setZoomImage(null)}
+          className="fixed inset-0 z-50 bg-black/95 flex items-center justify-center p-4"
+        >
+          <img src={zoomImage} alt="Zoomed" className="max-w-full max-h-full rounded-2xl" />
+        </div>
+      )}
+    </div>
+  );
+}

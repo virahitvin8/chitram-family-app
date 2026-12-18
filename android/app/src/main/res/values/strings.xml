@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Chitram</string>
-    <string name="title_activity_main">Chitram</string>
+    <string name="app_name">FamilyPlayer</string>
+    <string name="title_activity_main">FamilyPlayer</string>
     <string name="package_name">com.ngrk.chitram</string>
     <string name="custom_url_scheme">com.ngrk.chitram</string>
 </resources>
