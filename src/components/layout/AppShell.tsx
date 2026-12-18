@@ -45,9 +45,11 @@ export default function AppShell({ children, unreadChatCount }: AppShellProps) {
             onClick={() => setActiveTab('home')}
             className="w-full flex items-center gap-3 px-3 py-2 rounded-2xl hover:bg-[#16161D] text-left"
           >
-            <div className="w-10 h-10 rounded-xl bg-[#E50914] flex items-center justify-center font-black text-white text-lg flex-shrink-0">
-              FP
-            </div>
+            <img
+              src="./icons/icon-192.png"
+              alt="FamilyPlayer"
+              className="w-10 h-10 rounded-xl object-cover flex-shrink-0 shadow-md"
+            />
             <span className="hidden lg:block text-lg font-extrabold tracking-tight">
               {t.appName}
             </span>
@@ -121,9 +123,11 @@ export default function AppShell({ children, unreadChatCount }: AppShellProps) {
             onClick={() => setActiveTab('home')}
             className="flex items-center gap-2.5"
           >
-            <div className="w-9 h-9 rounded-xl bg-[#E50914] flex items-center justify-center font-black text-white text-sm">
-              FP
-            </div>
+            <img
+              src="./icons/icon-192.png"
+              alt="FamilyPlayer"
+              className="w-9 h-9 rounded-xl object-cover shadow-md"
+            />
             <span className="font-extrabold text-base">{t.appName}</span>
           </button>
 

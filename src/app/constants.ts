@@ -4,7 +4,8 @@ import type { Lang, Genre, Strings } from "./types";
 export const APP_VERSION = "3.0.0";
 
 // ─── Admin ────────────────────────────────────────────────────────────────────
-export const ADMIN_PASSWORD = "chitram2024";
+// Removed hard-coded admin password & family login wall per user request.
+export const ADMIN_PASSWORD = "";
 
 // ─── localStorage Keys ───────────────────────────────────────────────────────
 export const LS_MOVIES     = "chitram_movies";
@@ -33,10 +34,8 @@ export const NGRK_FAMILIES = [
 export const NGRK_FIRST_NAMES = NGRK_FAMILIES.flatMap((f) => f.members.map((m) => m.toLowerCase()));
 export const NGRK_SURNAMES    = NGRK_FAMILIES.map((f) => f.surname.toLowerCase());
 
-export function isNGRKMember(name: string): boolean {
-  const lower = name.toLowerCase().trim();
-  if (NGRK_FIRST_NAMES.includes(lower)) return true;
-  return NGRK_SURNAMES.some((s) => lower.includes(s));
+export function isNGRKMember(_name: string): boolean {
+  return true;
 }
 
 export const FAMILY_COLOR: Record<string, string> = {

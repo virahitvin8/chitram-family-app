@@ -120,9 +120,16 @@ export default function SettingsPage() {
 
         <div className="space-y-2">
           <label className="text-xs font-bold text-[#A1A1AA] uppercase">
-            Select Registered Family Member (for Chat & Progress)
+            Your Display Name (No Login Required — Used for Chat & Progress)
           </label>
-          <div className="flex flex-wrap gap-2">
+          <input
+            type="text"
+            value={userName}
+            onChange={(e) => setUserName(e.target.value)}
+            placeholder="Enter your name"
+            className="w-full min-h-[48px] px-4 rounded-xl bg-[#0B0B0F] border border-[#272733] text-[#F4F4F6] text-sm focus:outline-none focus:border-[#E50914]"
+          />
+          <div className="flex flex-wrap gap-2 pt-1">
             {allFamilyMembers.map((member) => (
               <button
                 key={member}
