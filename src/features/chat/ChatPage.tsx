@@ -35,6 +35,7 @@ import {
 import { fetchRegisteredFamilyUsers } from '../../services/profilePersistenceService';
 import { fetchVaultItems } from '../../services/vaultService';
 import { type CallMediaType } from '../../services/webrtcService';
+import { enqueueOfflineItem } from '../../services/astraOfflineService';
 import { getFamilyColorHex } from '../../app/constants';
 import type { ChatMessage, ChatThread, SharedMediaPayload } from '../../types/chat';
 
@@ -197,11 +198,21 @@ export default function ChatPage() {
     e.preventDefault();
     if (!text.trim() && !pendingShareToChat) return;
 
+    const cleanText = text.trim();
+    if (typeof navigator !== 'undefined' && !navigator.onLine && cleanText) {
+      enqueueOfflineItem({
+        kind: 'chat',
+        roomId: activeRoomId,
+        channelId: activeChannelId,
+        body: cleanText,
+      });
+    }
+
     await sendChatMessage({
       roomId: activeRoomId,
       channelId: activeChannelId,
       senderName: userName,
-      message: text.trim() || undefined,
+      message: cleanText || undefined,
       sharedMedia: pendingShareToChat || undefined,
       replyTo: replyTo?.id,
     });

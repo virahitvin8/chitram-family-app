@@ -20,7 +20,7 @@ export default function BigTile({
   return (
     <button
       onClick={onClick}
-      className="w-full min-h-[112px] p-5 rounded-3xl border border-[#272733] bg-[#16161D] hover:bg-[#20202A] active:scale-[0.98] transition-all flex flex-col items-center justify-center gap-3 text-center focus-visible:outline focus-visible:outline-3 focus-visible:outline-[#E50914]"
+      className="w-full min-h-[112px] p-5 rounded-3xl border border-[#3f7e52] bg-[#103624] hover:bg-[#164730] active:scale-[0.98] transition-all flex flex-col items-center justify-center gap-3 text-center focus-visible:outline focus-visible:outline-3 focus-visible:outline-[#4ade80]"
       style={{
         backgroundImage: `linear-gradient(135deg, ${color}22 0%, transparent 70%)`,
       }}

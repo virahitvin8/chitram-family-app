@@ -21,6 +21,8 @@ import {
 } from '../services/chatService';
 import { registerDevicePushNotifications } from '../services/pushService';
 import { listMyFamilyRooms } from '../services/familyRoomService';
+import { getOfflineOutbox, removeOfflineOutboxIds } from '../services/astraOfflineService';
+import { sendChatMessage } from '../services/chatService';
 import {
   getOrCreateTvDisplayCode,
   subscribeToTvChannel,
@@ -45,6 +47,7 @@ const ChatPage = lazy(() => import('../features/chat/ChatPage'));
 const FunHubPage = lazy(() => import('../features/hub/FunHubPage'));
 const VaultPage = lazy(() => import('../features/vault/VaultPage'));
 const FamilyMapPage = lazy(() => import('../features/map/FamilyMapPage'));
+const AstraOfflinePage = lazy(() => import('../features/astra/AstraOfflinePage'));
 const TvConnectPage = lazy(() => import('../features/tvconnect/TvConnectPage'));
 const AdminDashboardPage = lazy(() => import('../features/admin/AdminDashboardPage'));
 const HowItWorksPage = lazy(() => import('../features/guide/HowItWorksPage'));
@@ -144,6 +147,36 @@ function FamilyPlayerRoot() {
       listenerHandle?.remove();
     };
   }, []);
+
+  // 1b. Auto-flush queued offline chat messages when internet reconnects
+  useEffect(() => {
+    const flushQueue = async () => {
+      if (!navigator.onLine) return;
+      const outbox = getOfflineOutbox();
+      if (outbox.length === 0) return;
+      const sentIds: string[] = [];
+      for (const entry of outbox) {
+        try {
+          await sendChatMessage({
+            roomId: entry.roomId || useAppStore.getState().activeRoomId,
+            channelId: entry.channelId,
+            senderName: useAppStore.getState().userName || 'Member',
+            message: entry.body,
+          });
+          sentIds.push(entry.id);
+        } catch {
+          break;
+        }
+      }
+      if (sentIds.length > 0) {
+        removeOfflineOutboxIds(sentIds);
+        qc.invalidateQueries({ queryKey: ['chat-messages', activeRoomId] });
+      }
+    };
+    window.addEventListener('online', flushQueue);
+    flushQueue();
+    return () => window.removeEventListener('online', flushQueue);
+  }, [activeRoomId, qc]);
 
   // 2. TV Mode Realtime Remote Control Listener (6-digit pairing code)
   useEffect(() => {
@@ -285,6 +318,8 @@ function FamilyPlayerRoot() {
         return <VaultPage />;
       case 'map':
         return <FamilyMapPage />;
+      case 'astra':
+        return <AstraOfflinePage />;
       case 'tvconnect':
         return <TvConnectPage />;
       case 'admin':

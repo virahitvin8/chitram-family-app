@@ -22,7 +22,7 @@ export default function VideoCard({ item, progressPct, onPlay, onShare }: VideoC
     <div className="group rounded-2xl bg-[#16161D] border border-[#272733] overflow-hidden flex flex-col hover:border-[#3f3f52] transition-colors">
       <button
         onClick={() => onPlay(item)}
-        className="relative w-full aspect-video bg-[#0B0B0F] overflow-hidden text-left focus-visible:outline focus-visible:outline-3 focus-visible:outline-[#E50914]"
+        className="relative w-full aspect-video bg-[#0c291b] overflow-hidden text-left focus-visible:outline focus-visible:outline-3 focus-visible:outline-[#4ade80]"
       >
         {item.thumbnailUrl ? (
           <img
@@ -32,8 +32,8 @@ export default function VideoCard({ item, progressPct, onPlay, onShare }: VideoC
             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
           />
         ) : (
-          <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#20202A] to-[#0B0B0F]">
-            <Play className="w-12 h-12 text-[#E50914]" />
+          <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-[#164730] to-[#052e16]">
+            <Play className="w-12 h-12 text-[#4ade80]" />
           </div>
         )}
 
@@ -50,14 +50,14 @@ export default function VideoCard({ item, progressPct, onPlay, onShare }: VideoC
           </span>
         )}
 
-        <div className="absolute bottom-2.5 right-2.5 w-11 h-11 rounded-full bg-[#E50914] text-white flex items-center justify-center shadow-lg">
+        <div className="absolute bottom-2.5 right-2.5 w-11 h-11 rounded-full bg-[#22C55E] text-[#052e16] flex items-center justify-center shadow-lg">
           <Play className="w-5 h-5 fill-current ml-0.5" />
         </div>
 
         {typeof progressPct === 'number' && progressPct > 0 && (
           <div className="absolute bottom-0 left-0 right-0 h-1.5 bg-white/20">
             <div
-              className="h-full bg-[#E50914]"
+              className="h-full bg-[#4ade80]"
               style={{ width: `${Math.min(100, Math.max(4, progressPct))}%` }}
             />
           </div>

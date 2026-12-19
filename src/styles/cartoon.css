@@ -17,7 +17,7 @@
 }
 
 body {
-  font-family: 'Nunito', system-ui, -apple-system, sans-serif;
+  font-family: var(--fp-font-sans, 'Inter', 'Noto Sans Telugu', system-ui, -apple-system, sans-serif);
   background: linear-gradient(
     180deg,
     #052e16 0%,
@@ -31,7 +31,7 @@ body {
 }
 
 h1, h2, h3, button {
-  font-family: 'Fredoka', 'Nunito', system-ui, sans-serif;
+  font-family: var(--fp-font-display, 'Inter', 'Noto Sans Telugu', system-ui, sans-serif);
 }
 
 /* Unify legacy dark utilities seamlessly into Living-Green tokens */
@@ -90,11 +90,25 @@ button:active:not(:disabled) {
   box-shadow: 0 4px 0 #78350f, inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
 
-/* Replace legacy Netflix-red CTA fills on signed-in nav/pills with vibrant leaf-green (except explicit hangup/danger classes) */
+/* Replace legacy Netflix-red CTA fills & focus/border accents with vibrant leaf-green (except explicit hangup/danger classes) */
 .bg-\[\#E50914\]:not(.fp-danger) {
   background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%) !important;
   color: #052e16 !important;
   box-shadow: 0 4px 0 #14532d, inset 0 1px 0 rgba(255, 255, 255, 0.4);
+}
+
+.text-\[\#E50914\]:not(.fp-danger) {
+  color: var(--fp-grass-light, #4ade80) !important;
+}
+
+.border-\[\#E50914\],
+.focus\:border-\[\#E50914\]:focus,
+.hover\:border-\[\#E50914\]:hover {
+  border-color: var(--fp-grass-light, #4ade80) !important;
+}
+
+.focus-visible\:outline-\[\#E50914\]:focus-visible {
+  outline-color: var(--fp-grass-light, #4ade80) !important;
 }
 
 .fp-wave-hero {

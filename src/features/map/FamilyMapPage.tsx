@@ -7,6 +7,7 @@ import { ensureAnonymousAuth, supabase } from '../../lib/supabase';
 import { useAppStore } from '../../store/useAppStore';
 import { useCallStore } from '../../services/callStore';
 import { requestOptInLocationPermission } from '../../services/nativeBridge';
+import { upsertOfflineWaypoint } from '../../services/astraOfflineService';
 import WavePanel from '../../components/layout/WavePanel';
 
 interface FamilyPin {
@@ -35,7 +36,7 @@ function roundApproxCoord(val: number): number {
 }
 
 export default function FamilyMapPage() {
-  const { userName, userId, userAvatarEmoji, userAvatarUrl, activeRoomId, activeRoomName } =
+  const { userName, userId, userAvatarEmoji, userAvatarUrl, activeRoomId, activeRoomName, setActiveTab } =
     useAppStore();
   const { initiateCall } = useCallStore();
 
@@ -106,6 +107,17 @@ export default function FamilyMapPage() {
         }));
         setPins(mapped);
         setSharingActive(mapped.some((p) => p.userId === uid));
+        for (const p of mapped) {
+          upsertOfflineWaypoint({
+            id: `cached_${p.userId}`,
+            name: `${p.name} (Cached Pin)`,
+            lat: p.lat,
+            lng: p.lng,
+            accuracyM: p.accuracyM,
+            source: 'cached_family_pin',
+            updatedAt: p.updatedAt,
+          });
+        }
         if (mapped.length > 0 && mapRef.current) {
           const bounds = L.latLngBounds(mapped.map((p) => [p.lat, p.lng] as [number, number]));
           mapRef.current.fitBounds(bounds.pad(0.35), { maxZoom: 12 });
@@ -292,6 +304,12 @@ export default function FamilyMapPage() {
           </div>
 
           <div className="flex flex-wrap gap-2">
+            <button
+              onClick={() => setActiveTab('astra')}
+              className="min-h-[46px] px-3.5 rounded-xl bg-[#0c291b] border border-[#fbbf24] text-[#fbbf24] font-extrabold text-xs"
+            >
+              Offline GNSS Radar
+            </button>
             <select
               value={shareMinutes}
               onChange={(e) => setShareMinutes(Number(e.target.value) as 15 | 60)}

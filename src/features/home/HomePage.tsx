@@ -11,6 +11,7 @@ import {
   Newspaper,
   Gamepad2,
   MapPin,
+  Satellite,
   Sparkles,
   ExternalLink,
 } from 'lucide-react';
@@ -146,6 +147,29 @@ export default function HomePage() {
           </div>
         </div>
       </WavePanel>
+
+      {/* Astra Offline & Grid Shutdown Resilience Quick Entry */}
+      <button
+        onClick={() => setActiveTab('astra')}
+        className="w-full rounded-2xl bg-[#0c291b] border-2 border-[#fbbf24]/70 hover:border-[#fbbf24] p-4 flex items-center justify-between gap-3 text-left"
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-11 h-11 rounded-xl bg-[#fbbf24]/20 text-[#fbbf24] flex items-center justify-center flex-shrink-0">
+            <Satellite className="w-6 h-6" />
+          </div>
+          <div className="min-w-0">
+            <p className="font-extrabold text-sm sm:text-base text-white truncate">
+              {t.astra} — Satellite GNSS, AI Survival &amp; Serverless LAN Mesh
+            </p>
+            <p className="text-xs text-[#cbead5] truncate">
+              Works with 0 internet during blackouts: satellite GPS compass, QR/SMS SOS packet, offline knowledge AI &amp; peer chat.
+            </p>
+          </div>
+        </div>
+        <span className="px-3 py-1.5 rounded-xl bg-[#fbbf24] text-[#052e16] font-extrabold text-xs flex-shrink-0">
+          Open
+        </span>
+      </button>
 
       {/* Primary Destinations Grid */}
       <section className="grid grid-cols-2 sm:grid-cols-4 gap-3">

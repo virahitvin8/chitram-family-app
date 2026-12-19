@@ -19,6 +19,7 @@ export type AppTab =
   | 'funhub'
   | 'vault'
   | 'map'
+  | 'astra'
   | 'tvconnect'
   | 'admin'
   | 'guide'

@@ -1,5 +1,15 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  ResponsiveContainer,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Cell,
+} from 'recharts';
 import {
   ShieldCheck,
   Lock,
@@ -12,14 +22,18 @@ import {
   KeyRound,
   CheckCircle2,
   BookOpen,
+  ShieldAlert,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import {
-  verifyAdminPassword,
-  updateAdminPassword,
+  clearCustomDevicePin,
+  hasCustomDevicePin,
+  setCustomDevicePin,
+  verifyDevicePin,
 } from '../../lib/adminAuth';
 import { fetchVaultItems, deleteVaultItem } from '../../services/vaultService';
 import { fetchAllChatMessages } from '../../services/chatService';
+import { getOfflineOutbox } from '../../services/astraOfflineService';
 import {
   checkForOtaUpdate,
   getCurrentAppVersion,
@@ -28,48 +42,66 @@ import {
 import { getCustomIptvSources, saveCustomIptvSources } from '../../services/tvService';
 import { isSafeHttpUrl } from '../../services/linkNormalizer';
 import { useAppStore } from '../../store/useAppStore';
+import WavePanel from '../../components/layout/WavePanel';
 
 export default function AdminDashboardPage() {
   const qc = useQueryClient();
-  const { setActiveTab } = useAppStore();
-  const [unlocked, setUnlocked] = useState(false);
-  const [password, setPassword] = useState('');
+  const { setActiveTab, activeRoomId, activeRoomName, activeRoomRole } = useAppStore();
+
+  const isRoomOwner = activeRoomRole === 'owner';
+  const [pinConfigured, setPinConfigured] = useState(hasCustomDevicePin);
+  const [pinVerified, setPinVerified] = useState(() => isRoomOwner && !hasCustomDevicePin());
+  const [pinInput, setPinInput] = useState('');
   const [authError, setAuthError] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
 
-  // Admin form states
   const [announcement, setAnnouncement] = useState('');
-  const [newAdminPass, setNewAdminPass] = useState('');
+  const [newPin, setNewPin] = useState('');
   const [m3uName, setM3uName] = useState('');
   const [m3uUrl, setM3uUrl] = useState('');
   const [otaInfo, setOtaInfo] = useState<OtaCheckResult | null>(null);
   const [customSources, setCustomSources] = useState(getCustomIptvSources);
 
+  const unlocked = isRoomOwner && (!pinConfigured || pinVerified);
+
   const { data: vaultItems = [] } = useQuery({
-    queryKey: ['vault-items'],
+    queryKey: ['vault-items', activeRoomId],
     queryFn: fetchVaultItems,
     enabled: unlocked,
   });
 
   const { data: chatMessages = [] } = useQuery({
-    queryKey: ['chat-messages', useAppStore.getState().activeRoomId],
-    queryFn: () => fetchAllChatMessages(useAppStore.getState().activeRoomId),
+    queryKey: ['chat-messages', activeRoomId],
+    queryFn: () => fetchAllChatMessages(activeRoomId),
     enabled: unlocked,
   });
 
-  const uniqueUsers = Array.from(
-    new Set(chatMessages.map((m) => m.sender_name).filter(Boolean))
+  const offlineQueueCount = useMemo(() => getOfflineOutbox().length, [unlocked]);
+  const uniqueUsers = useMemo(
+    () => Array.from(new Set(chatMessages.map((m) => m.sender_name).filter(Boolean))),
+    [chatMessages]
   );
 
-  const handleLogin = async (e: React.FormEvent) => {
+  const chartData = useMemo(
+    () => [
+      { metric: 'Vault Media', count: vaultItems.length, fill: '#4ade80' },
+      { metric: 'Chat Messages', count: chatMessages.length, fill: '#38bdf8' },
+      { metric: 'Active Senders', count: uniqueUsers.length, fill: '#fbbf24' },
+      { metric: 'IPTV Lists', count: customSources.length + 2, fill: '#a3e635' },
+      { metric: 'Offline Queue', count: offlineQueueCount, fill: '#f59e0b' },
+    ],
+    [vaultItems.length, chatMessages.length, uniqueUsers.length, customSources.length, offlineQueueCount]
+  );
+
+  const handleUnlockWithPin = async (e: React.FormEvent) => {
     e.preventDefault();
     setAuthError('');
-    const ok = await verifyAdminPassword(password);
+    const ok = await verifyDevicePin(pinInput);
     if (ok) {
-      setUnlocked(true);
-      setPassword('');
+      setPinVerified(true);
+      setPinInput('');
     } else {
-      setAuthError('Incorrect Admin Password.');
+      setAuthError('Incorrect device PIN configured for this installation.');
     }
   };
 
@@ -77,29 +109,28 @@ export default function AdminDashboardPage() {
     e.preventDefault();
     const msg = announcement.trim();
     try {
-      await supabase.from('app_config').upsert(
-        {
-          key: 'family_announcement',
-          value: msg,
-          updated_at: Date.now(),
-        },
+      const { error } = await supabase.from('app_config').upsert(
+        { key: 'family_announcement', value: msg, updated_at: Date.now() },
         { onConflict: 'key' }
       );
-      setStatusMsg(msg ? 'Broadcast sent to all FamilyPlayer devices!' : 'Announcement cleared.');
+      if (error) throw error;
+      setStatusMsg(msg ? 'Broadcast published to app_config!' : 'Announcement cleared.');
     } catch {
-      setStatusMsg('Saved announcement locally (check Supabase permissions).');
+      setStatusMsg('Requires server/owner policy permission on app_config (003 migration).');
     }
   };
 
-  const handleChangePassword = async (e: React.FormEvent) => {
+  const handleSaveDevicePin = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (newAdminPass.trim().length < 6) {
-      setStatusMsg('Admin password must be at least 6 characters.');
+    if (newPin.trim().length < 4) {
+      setStatusMsg('Device PIN must be at least 4 characters.');
       return;
     }
-    await updateAdminPassword(newAdminPass.trim());
-    setNewAdminPass('');
-    setStatusMsg('Admin password updated on this device.');
+    await setCustomDevicePin(newPin.trim());
+    setPinConfigured(true);
+    setPinVerified(true);
+    setNewPin('');
+    setStatusMsg('Optional device PIN lock updated locally.');
   };
 
   const handleAddM3u = (e: React.FormEvent) => {
@@ -126,7 +157,7 @@ export default function AdminDashboardPage() {
 
   const handleDeleteMovie = async (id: string) => {
     await deleteVaultItem(id);
-    await qc.invalidateQueries({ queryKey: ['vault-items'] });
+    await qc.invalidateQueries({ queryKey: ['vault-items', activeRoomId] });
     setStatusMsg('Removed item from Family Vault.');
   };
 
@@ -135,34 +166,56 @@ export default function AdminDashboardPage() {
     setOtaInfo(res);
   };
 
+  if (!isRoomOwner) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center p-4">
+        <div className="w-full max-w-md rounded-3xl fp-glass-green p-7 space-y-4 text-center">
+          <div className="w-16 h-16 rounded-2xl bg-[#78350f]/50 text-[#fbbf24] flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-8 h-8" />
+          </div>
+          <h1 className="text-2xl font-extrabold text-white">Room Owner Access Only</h1>
+          <p className="text-sm text-[#cbead5]">
+            Admin controls are bound to the authenticated <code className="text-[#86efac]">owner</code> role of your active family room ({activeRoomName || 'None'}) in Supabase, never a hardcoded client password. Create your own Family Room in Settings to manage admin tools.
+          </p>
+          <button
+            onClick={() => setActiveTab('settings')}
+            className="min-h-[48px] px-5 rounded-xl bg-[#22C55E] text-[#052e16] font-extrabold text-sm"
+          >
+            Go to Settings
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (!unlocked) {
     return (
       <div className="min-h-[60vh] flex items-center justify-center p-4">
-        <div className="w-full max-w-md rounded-3xl bg-[#16161D] border border-[#272733] p-7 space-y-5 text-center">
-          <div className="w-16 h-16 rounded-2xl bg-[#E50914]/15 text-[#E50914] flex items-center justify-center mx-auto">
+        <div className="w-full max-w-md rounded-3xl fp-glass-green p-7 space-y-5 text-center">
+          <div className="w-16 h-16 rounded-2xl bg-[#0c291b] border border-[#4ade80] text-[#4ade80] flex items-center justify-center mx-auto">
             <Lock className="w-8 h-8" />
           </div>
           <div>
-            <h1 className="text-2xl font-extrabold text-[#F4F4F6]">Admin Dashboard</h1>
-            <p className="text-sm text-[#A1A1AA] mt-1">
-              Enter your Admin Password to manage movies, users, broadcasts, Live TV, and OTA updates.
+            <h1 className="text-2xl font-extrabold text-white">Device Admin PIN Lock</h1>
+            <p className="text-xs text-[#cbead5] mt-1">
+              Verified room owner ({activeRoomName}). Enter your personal device PIN to unlock controls.
             </p>
           </div>
-          <form onSubmit={handleLogin} className="space-y-4">
+          <form onSubmit={handleUnlockWithPin} className="space-y-4">
             <input
               type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Admin Password"
+              value={pinInput}
+              onChange={(e) => setPinInput(e.target.value)}
+              placeholder="Enter Device PIN"
               autoFocus
-              className="w-full min-h-[52px] px-4 rounded-xl bg-[#0B0B0F] border border-[#272733] text-[#F4F4F6] text-center focus:outline-none focus:border-[#E50914]"
+              className="w-full min-h-[52px] px-4 rounded-xl bg-[#0c291b] border border-[#3f7e52] text-white text-center focus:outline-none focus:border-[#4ade80]"
             />
-            {authError && <p className="text-sm text-[#E50914]">{authError}</p>}
+            {authError && <p className="text-sm text-[#fb7185] font-bold">{authError}</p>}
             <button
               type="submit"
-              className="w-full min-h-[52px] rounded-xl bg-[#E50914] text-white font-extrabold"
+              className="w-full min-h-[52px] rounded-xl bg-[#22C55E] text-[#052e16] font-extrabold"
             >
-              Unlock Admin View
+              Unlock Owner Workspace
             </button>
           </form>
         </div>
@@ -172,35 +225,39 @@ export default function AdminDashboardPage() {
 
   return (
     <div className="space-y-6 pb-8 max-w-5xl">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold text-[#F4F4F6] flex items-center gap-2.5">
-            <ShieldCheck className="w-7 h-7 text-[#22C55E]" />
-            FamilyPlayer Admin Dashboard
-          </h1>
-          <p className="text-sm text-[#A1A1AA]">
-            Full control over movies, users, broadcasts, Live TV playlists, and Git OTA updates.
-          </p>
+      <WavePanel compact>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-extrabold text-white flex items-center gap-2.5">
+              <ShieldCheck className="w-7 h-7 text-[#4ade80]" />
+              Family Owner Admin Workspace
+            </h1>
+            <p className="text-xs text-[#dcfce7] mt-0.5">
+              Role-scoped to room owner of <strong>{activeRoomName || 'Active Room'}</strong> • Live telemetry, playlists &amp; OTA
+            </p>
+          </div>
+          <div className="flex gap-2">
+            <button
+              onClick={() => setActiveTab('guide')}
+              className="min-h-[48px] px-4 rounded-xl bg-[#0c291b] border border-[#3f7e52] text-[#86efac] font-bold text-sm flex items-center gap-2"
+            >
+              <BookOpen className="w-4 h-4" />
+              Admin &amp; User Guide
+            </button>
+            {pinConfigured && (
+              <button
+                onClick={() => setPinVerified(false)}
+                className="min-h-[48px] px-4 rounded-xl bg-[#164730] text-white font-bold text-sm"
+              >
+                Lock PIN
+              </button>
+            )}
+          </div>
         </div>
-        <div className="flex gap-2">
-          <button
-            onClick={() => setActiveTab('guide')}
-            className="min-h-[48px] px-4 rounded-xl bg-[#20202A] text-[#3B82F6] font-bold text-sm flex items-center gap-2"
-          >
-            <BookOpen className="w-4 h-4" />
-            Admin & User Guide
-          </button>
-          <button
-            onClick={() => setUnlocked(false)}
-            className="min-h-[48px] px-4 rounded-xl bg-[#16161D] border border-[#272733] text-[#A1A1AA] font-bold text-sm"
-          >
-            Lock
-          </button>
-        </div>
-      </div>
+      </WavePanel>
 
       {statusMsg && (
-        <div className="rounded-xl bg-[#22C55E]/15 border border-[#22C55E]/30 px-4 py-3 text-sm text-[#22C55E] font-semibold flex items-center gap-2">
+        <div className="rounded-xl bg-[#103624] border border-[#4ade80] px-4 py-3 text-sm text-[#86efac] font-semibold flex items-center gap-2">
           <CheckCircle2 className="w-5 h-5" />
           {statusMsg}
         </div>
@@ -208,33 +265,65 @@ export default function AdminDashboardPage() {
 
       {/* Quick Stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div className="rounded-2xl bg-[#16161D] border border-[#272733] p-4">
-          <Film className="w-5 h-5 text-[#E50914] mb-1" />
-          <p className="text-2xl font-black text-[#F4F4F6]">{vaultItems.length}</p>
-          <p className="text-xs text-[#A1A1AA]">Vault Movies/Links</p>
+        <div className="rounded-2xl fp-glass-green p-4">
+          <Film className="w-5 h-5 text-[#4ade80] mb-1" />
+          <p className="text-2xl font-black text-white">{vaultItems.length}</p>
+          <p className="text-xs text-[#cbead5]">Vault Movies/Links</p>
         </div>
-        <div className="rounded-2xl bg-[#16161D] border border-[#272733] p-4">
-          <Users className="w-5 h-5 text-[#3B82F6] mb-1" />
-          <p className="text-2xl font-black text-[#F4F4F6]">{uniqueUsers.length}</p>
-          <p className="text-xs text-[#A1A1AA]">Active Chat Users</p>
+        <div className="rounded-2xl fp-glass-green p-4">
+          <Users className="w-5 h-5 text-[#38bdf8] mb-1" />
+          <p className="text-2xl font-black text-white">{uniqueUsers.length}</p>
+          <p className="text-xs text-[#cbead5]">Active Chat Senders</p>
         </div>
-        <div className="rounded-2xl bg-[#16161D] border border-[#272733] p-4">
-          <Tv className="w-5 h-5 text-[#F59E0B] mb-1" />
-          <p className="text-2xl font-black text-[#F4F4F6]">{customSources.length + 2}</p>
-          <p className="text-xs text-[#A1A1AA]">IPTV Playlists</p>
+        <div className="rounded-2xl fp-glass-green p-4">
+          <Tv className="w-5 h-5 text-[#fbbf24] mb-1" />
+          <p className="text-2xl font-black text-white">{customSources.length + 2}</p>
+          <p className="text-xs text-[#cbead5]">IPTV Playlists</p>
         </div>
-        <div className="rounded-2xl bg-[#16161D] border border-[#272733] p-4">
-          <RefreshCw className="w-5 h-5 text-[#22C55E] mb-1" />
-          <p className="text-2xl font-black text-[#F4F4F6]">v{getCurrentAppVersion()}</p>
-          <p className="text-xs text-[#A1A1AA]">Installed Version</p>
+        <div className="rounded-2xl fp-glass-green p-4">
+          <RefreshCw className="w-5 h-5 text-[#4ade80] mb-1" />
+          <p className="text-2xl font-black text-white">v{getCurrentAppVersion()}</p>
+          <p className="text-xs text-[#cbead5]">Installed Version</p>
         </div>
       </div>
 
+      {/* Unified Recharts Room Telemetry Panel */}
+      <section className="rounded-2xl fp-glass-green p-5 space-y-3">
+        <div>
+          <h2 className="font-extrabold text-white">Live Family Room Telemetry (Count by Module)</h2>
+          <p className="text-xs text-[#cbead5]">
+            Actual room item counts measured from your active Supabase room &amp; device offline outbox (units: count).
+          </p>
+        </div>
+        <div className="h-56 w-full">
+          <ResponsiveContainer width="100%" height="100%">
+            <BarChart data={chartData} margin={{ top: 10, right: 16, left: -10, bottom: 5 }}>
+              <CartesianGrid stroke="var(--fp-chart-grid)" strokeDasharray="3 3" />
+              <XAxis dataKey="metric" stroke="#cbead5" fontSize={12} />
+              <YAxis allowDecimals={false} stroke="#cbead5" fontSize={12} />
+              <Tooltip
+                contentStyle={{
+                  backgroundColor: '#0c291b',
+                  borderColor: '#4ade80',
+                  borderRadius: '12px',
+                  color: '#f8fafc',
+                }}
+              />
+              <Bar dataKey="count" radius={[8, 8, 0, 0]} name="Items (Count)">
+                {chartData.map((entry, idx) => (
+                  <Cell key={`cell-${idx}`} fill={entry.fill} />
+                ))}
+              </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </div>
+      </section>
+
       {/* Broadcast Announcement */}
-      <section className="rounded-2xl bg-[#16161D] border border-[#272733] p-5 space-y-3">
-        <h2 className="font-extrabold text-[#F4F4F6] flex items-center gap-2">
-          <Megaphone className="w-5 h-5 text-[#F59E0B]" />
-          Broadcast Announcement to All Family Devices
+      <section className="rounded-2xl fp-glass-green p-5 space-y-3">
+        <h2 className="font-extrabold text-white flex items-center gap-2">
+          <Megaphone className="w-5 h-5 text-[#fbbf24]" />
+          Broadcast Announcement
         </h2>
         <form onSubmit={handleBroadcast} className="flex flex-wrap gap-2">
           <input
@@ -242,49 +331,30 @@ export default function AdminDashboardPage() {
             value={announcement}
             onChange={(e) => setAnnouncement(e.target.value)}
             placeholder="e.g. Movie night tonight at 8 PM! (Leave blank to clear)"
-            className="flex-1 min-w-[240px] min-h-[48px] px-4 rounded-xl bg-[#0B0B0F] border border-[#272733] text-[#F4F4F6] text-sm"
+            className="flex-1 min-w-[240px] min-h-[48px] px-4 rounded-xl bg-[#0c291b] border border-[#3f7e52] text-white text-sm"
           />
           <button
             type="submit"
-            className="min-h-[48px] px-5 rounded-xl bg-[#F59E0B] text-black font-bold text-sm"
+            className="min-h-[48px] px-5 rounded-xl bg-[#F59E0B] text-[#052e16] font-extrabold text-sm"
           >
             Send Broadcast
           </button>
         </form>
       </section>
 
-      {/* Active Users */}
-      <section className="rounded-2xl bg-[#16161D] border border-[#272733] p-5 space-y-3">
-        <h2 className="font-extrabold text-[#F4F4F6]">Active Family Members</h2>
-        <div className="flex flex-wrap gap-2">
-          {uniqueUsers.length === 0 ? (
-            <p className="text-sm text-[#A1A1AA]">No chat users recorded yet.</p>
-          ) : (
-            uniqueUsers.map((u) => (
-              <span
-                key={u}
-                className="px-3.5 py-2 rounded-xl bg-[#20202A] border border-[#272733] text-sm font-bold text-[#F4F4F6]"
-              >
-                {u}
-              </span>
-            ))
-          )}
-        </div>
-      </section>
-
       {/* OTA Status */}
-      <section className="rounded-2xl bg-[#16161D] border border-[#272733] p-5 flex flex-wrap items-center justify-between gap-3">
+      <section className="rounded-2xl fp-glass-green p-5 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-extrabold text-[#F4F4F6]">OTA Updates Monitor</h2>
-          <p className="text-xs text-[#A1A1AA]">
+          <h2 className="font-extrabold text-white">OTA Updates Monitor</h2>
+          <p className="text-xs text-[#cbead5]">
             {otaInfo
-              ? `Latest on GitHub: v${otaInfo.latestVersion} (${otaInfo.updateAvailable ? 'Update Available' : 'Up to date'})`
-              : 'Check GitHub Pages ota-manifest.json for new releases'}
+              ? `Latest manifest: v${otaInfo.latestVersion} (${otaInfo.updateAvailable ? 'Update Available' : 'Up to date'})`
+              : 'Check GitHub Pages / Supabase ota-manifest.json'}
           </p>
         </div>
         <button
           onClick={handleCheckOta}
-          className="min-h-[48px] px-4 rounded-xl bg-[#22C55E] text-black font-bold text-sm flex items-center gap-2"
+          className="min-h-[48px] px-4 rounded-xl bg-[#22C55E] text-[#052e16] font-extrabold text-sm flex items-center gap-2"
         >
           <RefreshCw className="w-4 h-4" />
           Check GitHub OTA
@@ -292,21 +362,21 @@ export default function AdminDashboardPage() {
       </section>
 
       {/* Vault Manager */}
-      <section className="rounded-2xl bg-[#16161D] border border-[#272733] p-5 space-y-3">
-        <h2 className="font-extrabold text-[#F4F4F6]">Manage Family Vault Items</h2>
+      <section className="rounded-2xl fp-glass-green p-5 space-y-3">
+        <h2 className="font-extrabold text-white">Manage Family Vault Items</h2>
         <div className="space-y-2 max-h-72 overflow-y-auto">
           {vaultItems.map((it) => (
             <div
               key={it.id}
-              className="p-3 rounded-xl bg-[#0B0B0F] border border-[#272733] flex items-center justify-between gap-3"
+              className="p-3 rounded-xl bg-[#0c291b] border border-[#3f7e52] flex items-center justify-between gap-3"
             >
               <div className="min-w-0">
-                <p className="font-bold text-sm text-[#F4F4F6] truncate">{it.title}</p>
-                <p className="text-xs text-[#A1A1AA] truncate">{it.sourceType} • {it.collection}</p>
+                <p className="font-bold text-sm text-white truncate">{it.title}</p>
+                <p className="text-xs text-[#86efac] truncate">{it.sourceType} • {it.collection}</p>
               </div>
               <button
                 onClick={() => handleDeleteMovie(it.id)}
-                className="min-w-[48px] min-h-[48px] rounded-xl bg-[#20202A] text-[#E50914] flex items-center justify-center"
+                className="min-w-[48px] min-h-[48px] rounded-xl fp-danger bg-[#e11d48]/20 text-[#fb7185] flex items-center justify-center"
                 aria-label="Delete item"
               >
                 <Trash2 className="w-5 h-5" />
@@ -317,22 +387,22 @@ export default function AdminDashboardPage() {
       </section>
 
       {/* IPTV Playlists */}
-      <section className="rounded-2xl bg-[#16161D] border border-[#272733] p-5 space-y-3">
-        <h2 className="font-extrabold text-[#F4F4F6]">Add Custom Live TV M3U Playlist</h2>
+      <section className="rounded-2xl fp-glass-green p-5 space-y-3">
+        <h2 className="font-extrabold text-white">Add Custom Live TV M3U Playlist</h2>
         <form onSubmit={handleAddM3u} className="grid sm:grid-cols-3 gap-2">
           <input
             type="text"
             value={m3uName}
             onChange={(e) => setM3uName(e.target.value)}
             placeholder="Playlist name"
-            className="min-h-[48px] px-3 rounded-xl bg-[#0B0B0F] border border-[#272733] text-sm text-[#F4F4F6]"
+            className="min-h-[48px] px-3 rounded-xl bg-[#0c291b] border border-[#3f7e52] text-sm text-white"
           />
           <input
             type="url"
             value={m3uUrl}
             onChange={(e) => setM3uUrl(e.target.value)}
             placeholder="https://.../list.m3u8"
-            className="min-h-[48px] px-3 rounded-xl bg-[#0B0B0F] border border-[#272733] text-sm text-[#F4F4F6]"
+            className="min-h-[48px] px-3 rounded-xl bg-[#0c291b] border border-[#3f7e52] text-sm text-white"
           />
           <button
             type="submit"
@@ -343,26 +413,40 @@ export default function AdminDashboardPage() {
         </form>
       </section>
 
-      {/* Change Admin Password */}
-      <section className="rounded-2xl bg-[#16161D] border border-[#272733] p-5 space-y-3">
-        <h2 className="font-extrabold text-[#F4F4F6] flex items-center gap-2">
-          <KeyRound className="w-5 h-5 text-[#E50914]" />
-          Change Admin Password
+      {/* Optional Local Device Screen PIN */}
+      <section className="rounded-2xl fp-glass-green p-5 space-y-3">
+        <h2 className="font-extrabold text-white flex items-center gap-2">
+          <KeyRound className="w-5 h-5 text-[#4ade80]" />
+          Optional Local Device Screen PIN
         </h2>
-        <form onSubmit={handleChangePassword} className="flex flex-wrap gap-2">
+        <form onSubmit={handleSaveDevicePin} className="flex flex-wrap gap-2">
           <input
             type="password"
-            value={newAdminPass}
-            onChange={(e) => setNewAdminPass(e.target.value)}
-            placeholder="New Admin Password (6+ chars)"
-            className="flex-1 min-w-[220px] min-h-[48px] px-4 rounded-xl bg-[#0B0B0F] border border-[#272733] text-sm text-[#F4F4F6]"
+            value={newPin}
+            onChange={(e) => setNewPin(e.target.value)}
+            placeholder="Set optional 4+ char device PIN"
+            className="flex-1 min-w-[220px] min-h-[48px] px-4 rounded-xl bg-[#0c291b] border border-[#3f7e52] text-sm text-white"
           />
           <button
             type="submit"
-            className="min-h-[48px] px-5 rounded-xl bg-[#E50914] text-white font-bold text-sm"
+            className="min-h-[48px] px-5 rounded-xl bg-[#22C55E] text-[#052e16] font-extrabold text-sm"
           >
-            Update Password
+            Save Device PIN
           </button>
+          {pinConfigured && (
+            <button
+              type="button"
+              onClick={() => {
+                clearCustomDevicePin();
+                setPinConfigured(false);
+                setPinVerified(true);
+                setStatusMsg('Removed local device PIN lock.');
+              }}
+              className="min-h-[48px] px-4 rounded-xl bg-[#164730] text-[#cbead5] font-bold text-sm"
+            >
+              Remove PIN
+            </button>
+          )}
         </form>
       </section>
     </div>

@@ -10,9 +10,13 @@
 | KF-06 | Cold-start lag (`1.5 MB` single chunk), dark signed-in UI, missing Sign Out | Split routes lazily (`index` JS dropped to `115.08 kB` / `35.34 kB` gzip), unified Living-Green tokens & `WavePanel` across all screens + Reduced Motion toggle, added Settings **Sign Out** & Multi-Family Room Switcher, removed `MovieRulzGrabber.tsx`. | `IMPLEMENTED` |
 | KF-07 | Movie catalogue cleanup | Backed up 22 movies to local `scratch/movies-backup.json` and deleted 21 non-approved rows from live `movies`, retaining only `ENE REPEAT` (`fp_1797622744297_b8s46`). | `VERIFIED` |
 | KF-08 | Keystore & Gradle passwords tracked in Git | Backed up `chitram-release.keystore` externally, uploaded keystore + passwords to GitHub Actions Secrets, scrubbed `android/app/build.gradle`, removed working keystore file, hardened `.gitignore`. (Git history rewrite deferred for owner sign-off). | `IMPLEMENTED` |
+| KF-09 | Hardcoded client default admin password hash (`DEFAULT_ADMIN_HASH`) & legacy dark Admin UI | Replaced `src/lib/adminAuth.ts` hardcoded hash with `activeRoomRole === 'owner'` check + optional local device PIN (`tests/security/astraAndTenantSecurity.test.ts` verified); unified Admin Dashboard & live Recharts telemetry with Living-Green tokens. | `VERIFIED (Unit)` |
+| KF-10 | Android Gradle CI version error (`Value is null`), `@capacitor/browser` SDK 36 mismatch & Android 11+ VLC visibility block | Fixed Node-computed `versionCode` in `build-apk.yml`, fixed Groovy setter precedence in `build.gradle`, upgraded AGP `8.13.0` / Gradle `8.14.3` / `compileSdkVersion = 36`, added `<queries>` in `AndroidManifest.xml`. Verified CI signed `v3.1.31` `FamilyPlayer.apk` (`12,078,813` bytes). | `VERIFIED (CI)` |
+| KF-11 | Total app failure during internet/grid/electricity shutdowns & Google Fonts CDN offline breakage | Bundled `@fontsource/inter` & `@fontsource/noto-sans-telugu` locally (0 external CDN font calls, `100` PWA precache entries); built **Astra Offline Resilience Suite** (passive hardware GNSS polar radar compass, <160B QR/SMS SOS relay, deterministic survival/medical/Telugu helper, serverless LAN WebRTC P2P chat, offline outbox auto-sync). | `VERIFIED (Unit/Build)` |
 
-## Latest Local Verification (`2026-12-19`)
-- `npm run test` (Vitest `3.2.7`): **2 test files, 11/11 tests passed** (`games.test.ts`, `securityAndMedia.test.ts`).
+## Latest Local & CI Verification (`2026-12-19`)
+- `npm run test` (Vitest `3.2.7`): **3 test files, 19/19 tests passed** (`astraAndTenantSecurity.test.ts`, `securityAndMedia.test.ts`, `games.test.ts`).
 - `npm run typecheck` (`tsc --noEmit`): **0 errors**.
-- `npm run build` (`vite build`): **exited 0** (`dist/` + PWAprecaching generated; initial `index` chunk `115.08 kB`).
-- `npx cap sync android` & `npx cap sync ios`: **exited 0** with all 8 Capacitor plugins matched (`8.x`).
+- `npm run build` (`vite build`): **exited 0** (`dist/` + PWA Workbox `100` precache entries, `4280.78 KiB`).
+- `npx cap sync android` & `npx cap sync ios`: **exited 0** (`8` Capacitor plugins matched `8.x`).
+- **GitHub Actions CI (`bdb6719`, Run `50465814186`):** `build-android-and-release` (`5m22s`, `FamilyPlayer.apk` v2-signed + `familyplayer-ota-bundle.zip`) & `build-ios-archive` (`1m35s`) both **PASSED**. Final push verification pending commit of Step 7/8 changes.
