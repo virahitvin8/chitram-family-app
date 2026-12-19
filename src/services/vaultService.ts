@@ -228,6 +228,24 @@ export async function addVaultItem(input: {
   return item;
 }
 
+export async function uploadVaultVideoFile(file: File, roomId?: string): Promise<string> {
+  await ensureAnonymousAuth();
+  const safeName = file.name.replace(/[^a-zA-Z0-9._-]+/g, '_').slice(-64);
+  const folder = roomId && !roomId.startsWith('local_') ? roomId : 'shared';
+  const objectPath = `${folder}/${Date.now()}-${safeName}`;
+  const { error } = await supabase.storage
+    .from('vault-media')
+    .upload(objectPath, file, {
+      contentType: file.type || 'video/mp4',
+      upsert: false,
+    });
+  if (error) {
+    throw new Error(error.message || 'Failed to upload video file to Family Vault.');
+  }
+  const { data } = supabase.storage.from('vault-media').getPublicUrl(objectPath);
+  return data.publicUrl;
+}
+
 export async function deleteVaultItem(id: string): Promise<void> {
   const roomId = getStoredActiveRoom()?.id;
   try {

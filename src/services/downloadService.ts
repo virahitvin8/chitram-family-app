@@ -67,9 +67,10 @@ export async function downloadMediaItem(
   if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
     const verified = await downloadFileNativeVerified(downloadUrl, fileName);
     if (!verified || !verified.verified || verified.bytes <= 0) {
+      await openExternalHttpUrl(downloadUrl);
       return {
-        status: 'blocked',
-        message: 'Android DownloadManager could not verify downloaded bytes.',
+        status: 'opened_transfer',
+        message: 'Opened movie download link in browser so you can save it directly.',
       };
     }
     recordVerifiedDownload({

@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Trash2, Lock, Users, X, Film } from 'lucide-react';
+import { Plus, Trash2, Lock, Users, X, Film, Upload, Loader2 } from 'lucide-react';
 import {
   fetchVaultItems,
   addVaultItem,
   deleteVaultItem,
+  uploadVaultVideoFile,
 } from '../../services/vaultService';
 import { normalizeMediaLink } from '../../services/linkNormalizer';
 import { useAppStore } from '../../store/useAppStore';
@@ -28,6 +29,7 @@ export default function VaultPage() {
   const [visibility, setVisibility] = useState<'family' | 'private'>('family');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
+  const [uploadingFile, setUploadingFile] = useState(false);
   const [formError, setFormError] = useState('');
 
   const { data: items = [], isLoading } = useQuery({
@@ -89,6 +91,25 @@ export default function VaultPage() {
   const handleDelete = async (id: string) => {
     await deleteVaultItem(id);
     await queryClient.invalidateQueries({ queryKey: ['vault-items', activeRoomId] });
+  };
+
+  const handleLocalFilePick = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setFormError('');
+    setUploadingFile(true);
+    try {
+      const publicUrl = await uploadVaultVideoFile(file, activeRoomId || undefined);
+      setUrl(publicUrl);
+      if (!title.trim()) {
+        setTitle(file.name.replace(/\.[^.]+$/, ''));
+      }
+    } catch (err) {
+      setFormError(err instanceof Error ? err.message : 'Unable to upload local video file.');
+    } finally {
+      setUploadingFile(false);
+    }
   };
 
   return (
@@ -261,8 +282,32 @@ export default function VaultPage() {
                 </div>
               </div>
 
+              <div className="rounded-2xl bg-[#0c291b] border border-dashed border-[#4ade80]/60 p-3.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-extrabold text-[#4ade80]">
+                    Option 1: Upload Video from Phone / PC
+                  </span>
+                  <label className="min-h-[40px] px-3.5 rounded-xl bg-[#22C55E] text-[#052e16] text-xs font-extrabold flex items-center gap-1.5 cursor-pointer">
+                    {uploadingFile ? <Loader2 className="w-4 h-4 animate-spin" /> : <Upload className="w-4 h-4" />}
+                    {uploadingFile ? 'Uploading...' : 'Choose Video'}
+                    <input
+                      type="file"
+                      accept="video/*"
+                      disabled={uploadingFile}
+                      onChange={handleLocalFilePick}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+                <p className="text-[11px] text-[#cbead5]">
+                  Picks an MP4/MOV/WebM file from your device and uploads it so everyone in your family room can watch &amp; download it.
+                </p>
+              </div>
+
               <div>
-                <label className="text-xs font-bold text-[#cbead5] uppercase">Video / Movie URL</label>
+                <label className="text-xs font-bold text-[#cbead5] uppercase">
+                  Option 2: Paste Video / Movie URL
+                </label>
                 <input
                   type="url"
                   required

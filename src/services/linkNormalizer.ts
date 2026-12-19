@@ -86,11 +86,11 @@ export function normalizeMediaLink(raw: string): NormalizedMediaLink {
         sourceType: 'google_drive',
         originalUrl: url.toString(),
         streamUrl: `https://drive.google.com/file/d/${id}/preview`,
-        downloadUrl: `https://drive.google.com/uc?export=download&id=${id}`,
+        downloadUrl: `https://drive.usercontent.google.com/download?id=${id}&export=download&confirm=t`,
         externalId: id,
         downloadable: true,
         needsExternalPlayerHint: true,
-        note: 'Large Google Drive files (>100 MB) may show a scan prompt on download or temporarily hit playback quotas if many people watch at once.',
+        note: 'Google Drive link ready for playback & download (make sure sharing is set to "Anyone with the link").',
       };
     }
   }

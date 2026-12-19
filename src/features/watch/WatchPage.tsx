@@ -12,6 +12,8 @@ import { downloadMediaItem } from '../../services/downloadService';
 import UniversalPlayer from '../../components/player/UniversalPlayer';
 import ExternalFallbackBar from '../../components/player/ExternalFallbackBar';
 import VideoCard from '../../components/cards/VideoCard';
+import { loadCuratedFamilyFeeds, searchYouTube } from '../../services/youtubeService';
+import { DEFAULT_FOLLOWED_CHANNELS } from '../../data/followedChannels';
 
 function formatTimestamp(seconds: number): string {
   const total = Math.max(0, Math.floor(seconds));
@@ -79,9 +81,37 @@ export default function WatchPage() {
     setStatusMsg('');
   }, [activeWatchItem?.id]);
 
+  const isYouTubeItem =
+    activeWatchItem?.sourceType === 'youtube_video' ||
+    activeWatchItem?.sourceType === 'youtube_short' ||
+    activeWatchItem?.sourceType === 'youtube_playlist';
+
   const { data: vaultItems = [] } = useQuery({
     queryKey: ['vault-items'],
     queryFn: fetchVaultItems,
+    enabled: !isYouTubeItem,
+  });
+
+  const { data: relatedYt = [] } = useQuery({
+    queryKey: ['yt-related', activeWatchItem?.id, activeWatchItem?.channelTitle],
+    enabled: Boolean(isYouTubeItem && activeWatchItem?.id),
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      if (!activeWatchItem) return [];
+      const topic = activeWatchItem.channelTitle || activeWatchItem.title.split(/\s+/).slice(0, 3).join(' ');
+      try {
+        const res = await searchYouTube(topic, 'video');
+        if (res.items.length > 1) {
+          return res.items.filter((it) => it.id !== activeWatchItem.id).slice(0, 6);
+        }
+      } catch {}
+      const curated = await loadCuratedFamilyFeeds(DEFAULT_FOLLOWED_CHANNELS.slice(0, 6));
+      const sameCh = curated.filter(
+        (it) => it.id !== activeWatchItem.id && it.channelTitle === activeWatchItem.channelTitle
+      );
+      const rest = curated.filter((it) => it.id !== activeWatchItem.id && it.channelTitle !== activeWatchItem.channelTitle);
+      return [...sameCh, ...rest].slice(0, 6);
+    },
   });
 
   if (!activeWatchItem) {
@@ -115,6 +145,23 @@ export default function WatchPage() {
   };
 
   const handleWatch = () => {
+    if (isYouTubeItem) {
+      const iframe = document.querySelector<HTMLIFrameElement>('iframe[src*="youtube-nocookie.com"]');
+      if (iframe?.contentWindow) {
+        const nextWatching = !isWatching;
+        iframe.contentWindow.postMessage(
+          JSON.stringify({
+            event: 'command',
+            func: nextWatching ? 'playVideo' : 'pauseVideo',
+            args: [],
+          }),
+          '*'
+        );
+        setIsWatching(nextWatching);
+      }
+      if (!isWatching) window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
     const video = document.querySelector('video');
     if (video && !video.paused && !video.ended) {
       video.pause();
@@ -136,7 +183,9 @@ export default function WatchPage() {
     setStatusMsg('Saved to Family Movie Vault!');
   };
 
-  const upNext = vaultItems.filter((it) => it.id !== activeWatchItem.id).slice(0, 6);
+  const upNext = isYouTubeItem
+    ? relatedYt
+    : vaultItems.filter((it) => it.id !== activeWatchItem.id).slice(0, 6);
 
   return (
     <div className="space-y-6 pb-8">
@@ -295,7 +344,9 @@ export default function WatchPage() {
 
       {upNext.length > 0 && (
         <section className="space-y-3 pt-4">
-          <h2 className="text-lg font-extrabold text-[#F4F4F6]">Up Next from Family Vault</h2>
+          <h2 className="text-lg font-extrabold text-[#F4F4F6]">
+            {isYouTubeItem ? 'Related YouTube Videos' : 'Up Next from Family Vault'}
+          </h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {upNext.map((item) => (
               <VideoCard key={item.id} item={item} onPlay={openWatchItem} />
