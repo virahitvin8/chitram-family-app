@@ -1,1 +1,0 @@
-import{am as r}from"./index-CWh8FAva.js";import"./vendor_react-B1n4D_vt.js";import"./vendor_media-Kc5nRcNA.js";import"./vendor_supabase-dIChsWQP.js";class l extends r{async canOpenUrl(e){return{value:!0}}async openUrl(e){return window.open(e.url,"_blank"),{completed:!0}}}export{l as AppLauncherWeb};
