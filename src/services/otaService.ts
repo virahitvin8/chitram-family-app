@@ -326,9 +326,15 @@ export async function applyInAppOtaAndReload(
       };
     }
 
-    if (typeof window !== 'undefined' && 'caches' in window) {
-      const keys = await caches.keys();
-      await Promise.all(keys.map((k) => caches.delete(k)));
+    if (typeof window !== 'undefined') {
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        await Promise.all(keys.map((k) => caches.delete(k)));
+      }
+      if ('serviceWorker' in navigator) {
+        const regs = await navigator.serviceWorker.getRegistrations();
+        await Promise.all(regs.map((r) => r.unregister()));
+      }
     }
     localStorage.setItem(APPLIED_OTA_VERSION_KEY, version);
     window.location.reload();

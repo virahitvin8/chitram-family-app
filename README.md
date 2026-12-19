@@ -1,12 +1,12 @@
 <div align="center">
 
-<img src="app-icon.png" alt="FamilyPlayer Logo" width="72" height="72" align="absmiddle" /> &nbsp; <strong style="font-size: 2.2rem;">FamilyPlayer</strong>
+<img src="app-icon.png" alt="FamilyPlayer Logo" width="76" height="76" align="absmiddle" /> &nbsp; <strong style="font-size: 2.3rem;">FamilyPlayer</strong>
 
 ### One private place for the whole family to watch, talk, play, read, and find each other.
 
 [![Android APK](https://img.shields.io/badge/Android_APK-Download_Latest-059669?style=for-the-badge&logo=android&logoColor=white)](https://github.com/virahitvin8/chitram-family-app/releases/latest/download/FamilyPlayer.apk)
 [![iOS IPA](https://img.shields.io/badge/iOS_IPA-Download_Latest-0d9488?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/virahitvin8/chitram-family-app/releases/latest/download/FamilyPlayer-iOS-Unsigned.ipa)
-[![Web PWA](https://img.shields.io/badge/Web_PWA-Open_Live_App-047857?style=for-the-badge&logo=googlechrome&logoColor=white)](https://virahitvin8.github.io/chitram-family-app/)
+[![Web PWA](https://img.shields.io/badge/Web_PWA-Open_Live_App-0ea5e9?style=for-the-badge&logo=googlechrome&logoColor=white)](https://chitrama.netlify.app)
 
 </div>
 
@@ -18,11 +18,11 @@
 |---|---|---|
 | **Android APK (Signed)** | [Download `FamilyPlayer.apk`](https://github.com/virahitvin8/chitram-family-app/releases/latest/download/FamilyPlayer.apk) | Signed release APK with automatic in-app OTA updates |
 | **iOS IPA** | [Download `FamilyPlayer-iOS-Unsigned.ipa`](https://github.com/virahitvin8/chitram-family-app/releases/latest/download/FamilyPlayer-iOS-Unsigned.ipa) | Latest iOS archive for AltStore / Sideloadly |
-| **Web PWA (Live)** | [Open GitHub Pages PWA](https://virahitvin8.github.io/chitram-family-app/) • [`chitrama.netlify.app`](https://chitrama.netlify.app) | Runs directly in Chrome, Safari, Edge, and TV browsers |
+| **Web PWA (Live)** | [Open `chitrama.netlify.app`](https://chitrama.netlify.app) | Runs directly in Chrome, Safari, Edge, and TV browsers |
 
 ---
 
-## How FamilyPlayer Works (Side-by-Side Screens)
+## How FamilyPlayer Works
 
 <table>
   <tr>
@@ -92,10 +92,25 @@
 ## Architecture & Open-Source Foundations
 
 ```mermaid
+%%{init: {'theme': 'base', 'themeVariables': {'primaryColor': '#0d6c6e', 'primaryTextColor': '#ffffff', 'lineColor': '#2dd4bf', 'fontFamily': 'Inter, sans-serif'}}}%%
 flowchart LR
-    U["Family Devices\n(Android APK / iOS IPA / Web PWA)"] --> SB["Supabase\n(Room RLS Chat, TV Codes, Vault, Edge Functions)"]
-    U --> YT["YouTube\n(youtube-nocookie.com Embeds + RSS + Data API v3)"]
-    U --> IPTV["Live TV\n(iptv-org & Free-TV M3U8 + hls.js Slow-Net ABR)"]
-    U --> MAP["Connect Me\n(Leaflet + OpenStreetMap + Opt-in GPS)"]
-    U --> PUSH["Calls & Push\n(WebRTC + Firebase FCM HTTP v1)"]
+    FP["🏠 FamilyPlayer"]
+    DB["🗄️ Database • Supabase"]
+    YT["▶️ YouTube"]
+    TV["📺 Live TV • IPTV"]
+    CM["📍 Connect Me • OpenStreetMap"]
+    CP["📞 Calls & Push • Firebase"]
+
+    FP --> DB
+    FP --> YT
+    FP --> TV
+    FP --> CM
+    FP --> CP
+
+    style FP fill:#065f46,stroke:#34d399,stroke-width:3px,color:#ffffff
+    style DB fill:#0f766e,stroke:#2dd4bf,stroke-width:2px,color:#ffffff
+    style YT fill:#be123c,stroke:#fb7185,stroke-width:2px,color:#ffffff
+    style TV fill:#0369a1,stroke:#38bdf8,stroke-width:2px,color:#ffffff
+    style CM fill:#047857,stroke:#4ade80,stroke-width:2px,color:#ffffff
+    style CP fill:#b45309,stroke:#fbbf24,stroke-width:2px,color:#ffffff
 ```
