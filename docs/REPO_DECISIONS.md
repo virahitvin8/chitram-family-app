@@ -23,7 +23,14 @@ Every dependency and reference repository below was verified directly via the Gi
 5. **`huggingface/transformers.js` (Apache-2.0) & `mlc-ai/web-llm` (Apache-2.0)** — Evaluated for offline browser AI; deferred as optional capability detection (`navigator.gpu`) because gigabyte model weights fail on offline grid-down devices unless pre-downloaded, whereas Astra's instant bundled offline knowledge & retrieval engine boots in <5 ms with 0 network.
 
 ## `REJECT` — Policy / Licence / Invariant Violations
-1. **`TeamNewPipe/NewPipeExtractor` (GPL-3.0)** — Violates `AGENTS.md` Invariant #3 (YouTube extraction/deciphering prohibition) and copyleft incompatibility.
-2. **`Koustubh12345/YTXTube` (GPL-3.0)** — Violates `AGENTS.md` Invariant #3 (bypasses YouTube player/restrictions).
-3. **`yt-dlp/yt-dlp` (Unlicense)** — Violates `AGENTS.md` Invariant #3 (YouTube downloading/extraction ban).
-4. **Way2News / Inshorts Private Endpoints** — Terms prohibit scraping/reproduction without written publisher syndication agreements; replaced with direct RSS + attribution links.
+1. **`TeamNewPipe/NewPipeExtractor` (GPL-3.0)** — Violates `AGENTS.md` Invariant #14 (YouTube extraction/deciphering prohibition) and copyleft incompatibility.
+2. **`Koustubh12345/YTXTube` (GPL-3.0)** — Violates `AGENTS.md` Invariant #14 (bypasses YouTube player/restrictions).
+3. **`yt-dlp/yt-dlp` (Unlicense)** — Violates `AGENTS.md` Invariant #14 (YouTube downloading/extraction ban).
+4. **`kiwix/kiwix-android` (GPL-3.0)** — Multi-GB ZIM reader + GPL-3 license mismatch for our TypeScript/Capacitor core (`REJECT`).
+5. **Way2News / Inshorts Private Endpoints** — Terms prohibit scraping/reproduction without written publisher syndication agreements; replaced with direct RSS + attribution links.
+
+## v5 Resilience Candidates Evaluated (`RESEARCH_MORE` / `REFERENCE_ONLY`)
+- **Storage (`capacitor-community/sqlite` MIT vs custom `FamilyLocalStore` IndexedDB):** Chose zero-dependency IndexedDB (`src/storage/familyLocalStore.ts`) + AES-256-GCM export immediately across Web/Android/iOS without risking native SQLite plugin build regressions; `capacitor-community/sqlite` stays `RESEARCH_MORE` for encrypted native SQLCipher upgrade after two-device SQLite testing.
+- **Offline Maps (`protomaps/PMTiles` BSD-3-Clause, `maplibre/maplibre-native`, `organicmaps/organicmaps`, `valhalla/valhalla`):** `GraphHopper` excluded for primary routing because upstream README dropped offline routing support; `PMTiles` + `maplibre-native` tracked as `RESEARCH_MORE` alongside immediate Leaflet IndexedDB regional raster + coordinate graticule offline cache (`src/services/offlineMapPackService.ts`).
+- **On-Device Inference & Voice (`ggml-org/llama.cpp` MIT, `pytorch/executorch` BSD-3-Clause, `k2-fsa/sherpa-onnx` Apache-2.0, `ggerganov/whisper.cpp` MIT):** Kept lightweight instant Astra RAG grounded with source pack citations (`src/services/astraOfflineService.ts`) while gating optional GGUF/WebGPU native model pack runners until real thermal/RAM benchmarks exist.
+- **P2P & Mesh (`libp2p/js-libp2p`, `yjs/yjs`, `meshtastic/Meshtastic-Android`):** WebRTC manual LAN Offer/Answer + physical QR/file carry-forward (`FP-CARRY1:`) shipped now; Meshtastic (`GPL-3.0`) remains a separate external hardware companion (`REFERENCE_ONLY`).

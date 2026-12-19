@@ -36,8 +36,17 @@ export interface VerifiedDownloadResult {
   localUri: string;
 }
 
+export interface ResilienceCapabilities {
+  androidApiLevel: number;
+  bleSupported: boolean;
+  wifiDirectSupported: boolean;
+  wifiAwareSupported: boolean;
+  gnssSupported: boolean;
+}
+
 interface FamilyPlayerNativePluginInterface {
   getNativeInfo(): Promise<NativeAppInfo>;
+  getResilienceCapabilities(): Promise<ResilienceCapabilities>;
   requestMediaPermissions(): Promise<NativePermissionResult>;
   requestLocationPermissions(): Promise<{ granted: boolean }>;
   openExternalPlayer(opts: { url: string; packageName?: string }): Promise<ExternalOpenResult>;
@@ -180,4 +189,19 @@ export async function openExternalHttpUrl(url: string): Promise<void> {
   } else {
     window.open(url, '_blank', 'noopener,noreferrer');
   }
+}
+
+export async function getResilienceCapabilities(): Promise<ResilienceCapabilities> {
+  if (isAndroidNative()) {
+    try {
+      return await FamilyPlayerNative.getResilienceCapabilities();
+    } catch {}
+  }
+  return {
+    androidApiLevel: 0,
+    bleSupported: typeof navigator !== 'undefined' && 'bluetooth' in navigator,
+    wifiDirectSupported: false,
+    wifiAwareSupported: false,
+    gnssSupported: typeof navigator !== 'undefined' && 'geolocation' in navigator,
+  };
 }

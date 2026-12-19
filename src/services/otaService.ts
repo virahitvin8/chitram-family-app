@@ -23,6 +23,7 @@ export interface OtaCheckResult {
   apkUrl?: string;
   notes?: string;
   appliedOta?: boolean;
+  diagnosticNote?: string;
 }
 
 const DEFAULT_MANIFEST_URL =
@@ -30,11 +31,12 @@ const DEFAULT_MANIFEST_URL =
   'https://virahitvin8.github.io/chitram-family-app/ota-manifest.json';
 
 const DEFAULT_APK_URL =
+  (import.meta.env.VITE_APK_DOWNLOAD_URL as string | undefined)?.trim() ||
   'https://github.com/virahitvin8/chitram-family-app/releases/latest/download/FamilyPlayer.apk';
 
 const APPLIED_OTA_VERSION_KEY = 'fp_applied_ota_version';
 
-const ALLOWED_OTA_HOSTS = new Set([
+const ALLOWED_OTA_EXACT_HOSTS = new Set([
   'virahitvin8.github.io',
   'github.com',
   'objects.githubusercontent.com',
@@ -46,7 +48,19 @@ export function isTrustedOtaUrl(rawUrl: string | undefined): boolean {
   if (!rawUrl) return false;
   try {
     const parsed = new URL(rawUrl);
-    return parsed.protocol === 'https:' && ALLOWED_OTA_HOSTS.has(parsed.hostname.toLowerCase());
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (ALLOWED_OTA_EXACT_HOSTS.has(host)) return true;
+    if (host.endsWith('.netlify.app')) return true;
+    if (typeof window !== 'undefined' && window.location.protocol === 'https:' && window.location.hostname.toLowerCase() === host) {
+      return true;
+    }
+    if (DEFAULT_MANIFEST_URL) {
+      try {
+        if (new URL(DEFAULT_MANIFEST_URL).hostname.toLowerCase() === host) return true;
+      } catch {}
+    }
+    return false;
   } catch {
     return false;
   }
@@ -77,6 +91,19 @@ export function getCurrentAppVersion(): string {
   return storedOta;
 }
 
+export async function getEffectiveNativeAndOtaVersion(): Promise<string> {
+  const jsVer = getCurrentAppVersion();
+  if (!Capacitor.isNativePlatform()) return jsVer;
+  try {
+    const cur = await CapacitorUpdater.current();
+    const capVer = cur?.bundle?.version;
+    if (capVer && capVer !== 'builtin' && isNewerVersion(capVer, jsVer)) {
+      return capVer;
+    }
+  } catch {}
+  return jsVer;
+}
+
 export async function notifyAppReady(): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
   try {
@@ -85,12 +112,14 @@ export async function notifyAppReady(): Promise<void> {
 }
 
 export async function checkForOtaUpdate(autoApply = true): Promise<OtaCheckResult> {
-  const currentVersion = getCurrentAppVersion();
+  const currentVersion = await getEffectiveNativeAndOtaVersion();
   let sbManifest: OtaManifest | null = null;
-  let pagesManifest: OtaManifest | null = null;
+  let webManifest: OtaManifest | null = null;
+  const diagnostics: string[] = [];
 
+  // 1. Check Supabase app_config
   try {
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('app_config')
       .select('key, value')
       .in('key', [
@@ -102,7 +131,9 @@ export async function checkForOtaUpdate(autoApply = true): Promise<OtaCheckResul
         'apk_download_url',
       ]);
 
-    if (data && data.length > 0) {
+    if (error) {
+      diagnostics.push(`Supabase app_config error: ${error.message}`);
+    } else if (data && data.length > 0) {
       const map = Object.fromEntries(data.map((r: any) => [r.key, String(r.value)]));
       const sbVersion = map.ota_version || map.latest_version;
       if (sbVersion && isTrustedOtaUrl(map.ota_bundle_url)) {
@@ -115,28 +146,44 @@ export async function checkForOtaUpdate(autoApply = true): Promise<OtaCheckResul
         };
       }
     }
-  } catch {}
+  } catch {
+    diagnostics.push('Supabase app_config unreachable');
+  }
 
-  try {
-    if (isTrustedOtaUrl(DEFAULT_MANIFEST_URL)) {
-      const res = await fetch(`${DEFAULT_MANIFEST_URL}?t=${Date.now()}`, { cache: 'no-store' });
+  // 2. Check configured manifest URL + same-origin Netlify/PWA manifest when HTTPS
+  const candidateUrls: string[] = [];
+  if (isTrustedOtaUrl(DEFAULT_MANIFEST_URL)) candidateUrls.push(DEFAULT_MANIFEST_URL);
+  if (typeof window !== 'undefined' && window.location.protocol === 'https:') {
+    const sameOriginUrl = `${window.location.origin}/ota-manifest.json`;
+    if (!candidateUrls.includes(sameOriginUrl)) candidateUrls.push(sameOriginUrl);
+  }
+
+  for (const manifestUrl of candidateUrls) {
+    try {
+      const res = await fetch(`${manifestUrl}?t=${Date.now()}`, { cache: 'no-store' });
       if (res.ok) {
         const parsed = (await res.json()) as OtaManifest;
         if (parsed && isTrustedOtaUrl(parsed.bundleUrl)) {
-          pagesManifest = parsed;
+          if (!webManifest || isNewerVersion(parsed.version, webManifest.version)) {
+            webManifest = parsed;
+          }
         }
+      } else {
+        diagnostics.push(`${new URL(manifestUrl).hostname} returned HTTP ${res.status}`);
       }
+    } catch {
+      diagnostics.push(`Unable to reach ${new URL(manifestUrl).hostname}`);
     }
-  } catch {}
+  }
 
   let manifest: OtaManifest | null = null;
-  if (sbManifest && pagesManifest?.version) {
+  if (sbManifest && webManifest?.version) {
     manifest =
-      compareVersions(pagesManifest.version, sbManifest.version) > 0
-        ? pagesManifest
-        : { ...sbManifest, notes: pagesManifest.notes };
+      compareVersions(webManifest.version, sbManifest.version) > 0
+        ? webManifest
+        : { ...sbManifest, notes: webManifest.notes };
   } else {
-    manifest = sbManifest || pagesManifest;
+    manifest = sbManifest || webManifest;
   }
 
   if (!manifest || !manifest.version) {
@@ -145,6 +192,7 @@ export async function checkForOtaUpdate(autoApply = true): Promise<OtaCheckResul
       latestVersion: currentVersion,
       updateAvailable: false,
       apkUrl: DEFAULT_APK_URL,
+      diagnosticNote: diagnostics.join(' • ') || 'No reachable OTA manifest found.',
     };
   }
 
@@ -157,10 +205,13 @@ export async function checkForOtaUpdate(autoApply = true): Promise<OtaCheckResul
       bundleUrl: manifest.bundleUrl,
       apkUrl: manifest.apkUrl || DEFAULT_APK_URL,
       notes: manifest.notes,
+      diagnosticNote:
+        diagnostics.length > 0
+          ? `Server reported v${manifest.version} (${diagnostics.join(' • ')})`
+          : undefined,
     };
   }
 
-  // Verify installed native shell compatibility (Android permissions/Media3 require APK upgrade if below minNativeVersionCode)
   let requiresApkInstall = false;
   if (Capacitor.isNativePlatform() && manifest.minNativeVersionCode) {
     const nativeInfo = await getNativeAppInfo();
@@ -189,7 +240,11 @@ export async function checkForOtaUpdate(autoApply = true): Promise<OtaCheckResul
           appliedOta: true,
         };
       }
-    } catch {}
+    } catch (e) {
+      diagnostics.push(
+        e instanceof Error ? `Bundle download failed: ${e.message}` : 'OTA zip download failed (check Supabase ota-bundles bucket)'
+      );
+    }
   }
 
   return {
@@ -201,6 +256,7 @@ export async function checkForOtaUpdate(autoApply = true): Promise<OtaCheckResul
     apkUrl: manifest.apkUrl || DEFAULT_APK_URL,
     notes: manifest.notes,
     appliedOta: false,
+    diagnosticNote: diagnostics.join(' • ') || undefined,
   };
 }
 

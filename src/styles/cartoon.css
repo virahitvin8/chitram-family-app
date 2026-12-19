@@ -252,7 +252,12 @@ button:active:not(:disabled) {
 [data-reduced-motion="true"] .fp-jump-shadow,
 [data-reduced-motion="true"] .fp-pop,
 [data-reduced-motion="true"] .animate-pulse,
-[data-reduced-motion="true"] .animate-bounce {
+[data-reduced-motion="true"] .animate-bounce,
+[data-low-power="true"] * {
   animation: none !important;
   transition: none !important;
+}
+
+[data-low-power="true"] body {
+  background: #052e16 !important;
 }

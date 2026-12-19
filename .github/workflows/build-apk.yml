@@ -35,7 +35,8 @@ jobs:
             const fs = require("fs");
             const meta = JSON.parse(fs.readFileSync("./src/app/version.json", "utf8"));
             const runNumber = Number(${{ github.run_number }});
-            const semVer = "3.1." + runNumber;
+            const [maj, min] = String(meta.appVersion || "3.2.0").split(".");
+            const semVer = `${maj}.${min}.${runNumber}`;
             const nativeCode = Number(meta.nativeVersionCode) + runNumber;
             const minNativeCode = Number(meta.minNativeVersionCode);
             const lines = [
@@ -173,6 +174,12 @@ jobs:
           BUNDLE_URL="${URL}/storage/v1/object/public/ota-bundles/familyplayer-ota-bundle.zip"
           APK_URL="https://github.com/${{ github.repository }}/releases/latest/download/FamilyPlayer.apk"
           NOW_MS=$(($(date +%s) * 1000))
+          # Ensure public ota-bundles Storage bucket exists (idempotent)
+          curl -sS -X POST "${URL}/storage/v1/bucket" \
+            -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "Content-Type: application/json" \
+            -d '{"id":"ota-bundles","name":"ota-bundles","public":true}' > /dev/null || true
           curl -fsSL -X POST "${URL}/storage/v1/object/ota-bundles/familyplayer-ota-bundle.zip" \
             -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
             -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \

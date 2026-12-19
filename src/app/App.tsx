@@ -22,6 +22,8 @@ import {
 import { registerDevicePushNotifications } from '../services/pushService';
 import { listMyFamilyRooms } from '../services/familyRoomService';
 import { getOfflineOutbox, removeOfflineOutboxIds } from '../services/astraOfflineService';
+import { connectivityBroker } from '../connectivity/connectivityBroker';
+import { requestPersistentLocalStorage } from '../storage/familyLocalStore';
 import { sendChatMessage } from '../services/chatService';
 import {
   getOrCreateTvDisplayCode,
@@ -148,10 +150,23 @@ function FamilyPlayerRoot() {
     };
   }, []);
 
-  // 1b. Auto-flush queued offline chat messages when internet reconnects
+  // 1b. Persistent local quota + multi-transport broker sync on online transitions
   useEffect(() => {
+    requestPersistentLocalStorage().catch(() => {});
+    connectivityBroker.registerCloudHandler(async (pkt) => {
+      if (!pkt.familyId || pkt.familyId.startsWith('local_') || !navigator.onLine) return false;
+      await sendChatMessage({
+        roomId: pkt.familyId,
+        channelId: 'family_group',
+        senderName: pkt.senderName,
+        message: pkt.topic === 'emergency' ? `[EMERGENCY ${pkt.topic.toUpperCase()}] ${pkt.body}` : pkt.body,
+      });
+      return true;
+    });
+
     const flushQueue = async () => {
       if (!navigator.onLine) return;
+      await connectivityBroker.flushQueuedPackets().catch(() => {});
       const outbox = getOfflineOutbox();
       if (outbox.length === 0) return;
       const sentIds: string[] = [];

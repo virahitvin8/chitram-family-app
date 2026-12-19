@@ -15,10 +15,17 @@ import {
   Sparkles,
   PlusCircle,
   KeyRound,
+  BatteryCharging,
+  Satellite,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import { UI_STRINGS } from '../../i18n/strings';
-import { checkForOtaUpdate, getCurrentAppVersion, type OtaCheckResult } from '../../services/otaService';
+import {
+  applyInAppOtaAndReload,
+  checkForOtaUpdate,
+  getCurrentAppVersion,
+  type OtaCheckResult,
+} from '../../services/otaService';
 import {
   createFamilyRoom,
   generateScopedInviteCode,
@@ -40,6 +47,8 @@ export default function SettingsPage() {
     setLang,
     reducedMotion,
     setReducedMotion,
+    lowPowerMode,
+    setLowPowerMode,
     notificationsEnabled,
     setNotificationsEnabled,
     activeRoomId,
@@ -344,6 +353,30 @@ export default function SettingsPage() {
             {reducedMotion ? 'ON' : 'OFF'}
           </span>
         </button>
+
+        <button
+          onClick={() => setLowPowerMode(!lowPowerMode)}
+          className="min-h-[56px] px-4 rounded-xl bg-[#164730] border border-[#3f7e52] text-[#F8FAFC] font-bold flex items-center justify-between text-sm"
+        >
+          <span className="flex items-center gap-2">
+            <BatteryCharging className="w-5 h-5 text-[#4ade80]" />
+            Blackout Low-Power Mode
+          </span>
+          <span className="text-xs font-extrabold text-[#4ade80]">
+            {lowPowerMode ? 'ON' : 'OFF'}
+          </span>
+        </button>
+
+        <button
+          onClick={() => setActiveTab('astra')}
+          className="sm:col-span-2 min-h-[54px] px-4 rounded-xl bg-[#0c291b] border border-[#fbbf24]/60 text-[#fde047] font-extrabold flex items-center justify-between text-sm"
+        >
+          <span className="flex items-center gap-2">
+            <Satellite className="w-5 h-5 text-[#fbbf24]" />
+            Open Astra Offline Resilience, Emergency Kit &amp; Map Packs
+          </span>
+          <span>Open →</span>
+        </button>
       </section>
 
       {/* OTA & App Version */}
@@ -372,9 +405,17 @@ export default function SettingsPage() {
         {otaStatus && (
           <div className="rounded-xl bg-[#0c291b] border border-[#3f7e52] p-3.5 text-sm space-y-2">
             {otaStatus.appliedOta ? (
-              <p className="text-[#4ade80] font-semibold">
-                OTA update v{otaStatus.latestVersion} downloaded and applied!
-              </p>
+              <div className="flex items-center justify-between gap-3 flex-wrap">
+                <p className="text-[#4ade80] font-semibold">
+                  OTA update v{otaStatus.latestVersion} staged! Reload to activate.
+                </p>
+                <button
+                  onClick={() => applyInAppOtaAndReload(otaStatus.bundleUrl, otaStatus.latestVersion)}
+                  className="min-h-[44px] px-4 rounded-xl bg-[#22C55E] text-[#052e16] font-extrabold text-xs"
+                >
+                  Reload Now
+                </button>
+              </div>
             ) : otaStatus.updateAvailable ? (
               <div className="flex items-center justify-between gap-3 flex-wrap">
                 <span className="text-[#fbbf24] font-semibold">
@@ -395,6 +436,11 @@ export default function SettingsPage() {
             ) : (
               <p className="text-[#cbead5]">
                 {t.upToDate} (v{otaStatus.currentVersion}).
+              </p>
+            )}
+            {otaStatus.diagnosticNote && (
+              <p className="text-[11px] text-[#86efac]">
+                OTA Diagnostics: {otaStatus.diagnosticNote}
               </p>
             )}
           </div>

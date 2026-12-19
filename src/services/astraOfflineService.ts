@@ -37,6 +37,13 @@ export interface OfflineQueueItem {
   createdAt: number;
 }
 
+export interface AstraCitation {
+  title: string;
+  sourceOrg: string;
+  revisionDate: string;
+  staleWarning?: string;
+}
+
 export interface AstraResponse {
   title: string;
   answer: string;
@@ -44,6 +51,8 @@ export interface AstraResponse {
   matchedCategories: string[];
   mode: 'OFFLINE_SERVERLESS_ENGINE';
   runtimeTelemetry: string;
+  citations: AstraCitation[];
+  groundedMatch: boolean;
 }
 
 const WAYPOINTS_KEY = 'fp_astra_offline_waypoints';
@@ -261,6 +270,18 @@ export function detectOnDeviceWebGpu(): boolean {
   }
 }
 
+const RAG_STOPWORDS = new Set([
+  'the', 'and', 'for', 'are', 'but', 'not', 'you', 'all', 'any', 'can', 'had',
+  'her', 'was', 'one', 'our', 'out', 'day', 'get', 'has', 'him', 'his', 'how',
+  'its', 'may', 'new', 'now', 'old', 'see', 'way', 'who', 'did', 'let', 'put',
+  'say', 'she', 'too', 'use', 'what', 'when', 'why', 'with', 'this', 'that',
+  'from', 'they', 'will', 'have', 'been', 'more', 'will', 'about', 'into', 'than',
+  'them', 'some', 'time', 'very', 'just', 'know', 'take', 'year', 'good', 'work',
+  'make', 'look', 'want', 'give', 'there', 'their', 'which', 'would', 'could',
+  'should', 'where', 'is', 'am', 'be', 'to', 'of', 'in', 'on', 'at', 'by', 'or',
+  'as', 'if', 'tomorrow', 'today', 'yesterday',
+]);
+
 // Instant Deterministic Serverless Retrieval AI (Zero Internet / Zero Cloud Required)
 export function queryAstraOffline(
   prompt: string,
@@ -269,10 +290,14 @@ export function queryAstraOffline(
     myLng?: number;
     batteryPct?: number;
     isOnline?: boolean;
+    strictEmergencyMode?: boolean;
+    familyNotes?: { id: string; title: string; body: string; updatedAt: number }[];
   }
 ): AstraResponse {
   const q = prompt.toLowerCase().trim();
-  const tokens = q.split(/[^a-z0-9\u0c00-\u0c7f]+/).filter((w) => w.length >= 2);
+  const tokens = q
+    .split(/[^a-z0-9\u0c00-\u0c7f]+/)
+    .filter((w) => w.length >= 2 && !RAG_STOPWORDS.has(w));
   const telemetryParts = [
     opts?.isOnline ? 'Network: Online' : 'Network: OFFLINE (Serverless)',
     opts?.myLat != null && opts?.myLng != null
@@ -282,7 +307,38 @@ export function queryAstraOffline(
   ];
   const runtimeTelemetry = telemetryParts.join(' • ');
 
-  // Special live GNSS / nearest offline hub calculation intent
+  // 1. Search consent-saved family offline notes first (Local Private Knowledge)
+  if (opts?.familyNotes && opts.familyNotes.length > 0 && tokens.length > 0) {
+    const matchedNotes = opts.familyNotes
+      .map((note) => {
+        const hay = `${note.title} ${note.body}`.toLowerCase();
+        const score = tokens.reduce((acc, tok) => acc + (hay.includes(tok) ? 4 : 0), 0);
+        return { note, score };
+      })
+      .filter((n) => n.score >= 4)
+      .sort((a, b) => b.score - a.score);
+
+    if (matchedNotes.length > 0 && matchedNotes[0].score >= 6) {
+      const n = matchedNotes[0].note;
+      return {
+        title: `Family Offline Note: ${n.title}`,
+        answer: n.body,
+        matchedCategories: ['family_offline_note'],
+        mode: 'OFFLINE_SERVERLESS_ENGINE',
+        runtimeTelemetry,
+        groundedMatch: true,
+        citations: [
+          {
+            title: n.title,
+            sourceOrg: 'Saved Family Emergency Pack (Device Local)',
+            revisionDate: new Date(n.updatedAt).toISOString().slice(0, 10),
+          },
+        ],
+      };
+    }
+  }
+
+  // 2. Special live GNSS / nearest offline hub calculation intent
   if (/where am i|location|nearest|distance|compass|direction|city|rally|coordinates|gps|gnss|సమీప|లొకేషన్/.test(q)) {
     if (opts?.myLat != null && opts?.myLng != null) {
       const nearest = getAllOfflineTargets()
@@ -310,6 +366,14 @@ export function queryAstraOffline(
         matchedCategories: ['gnss_navigation'],
         mode: 'OFFLINE_SERVERLESS_ENGINE',
         runtimeTelemetry,
+        groundedMatch: true,
+        citations: [
+          {
+            title: 'Passive Device GNSS + Bundled Offline Coordinate Dataset',
+            sourceOrg: 'FamilyPlayer Local Spatial Engine',
+            revisionDate: '2026-12-19',
+          },
+        ],
       };
     }
     return {
@@ -320,10 +384,18 @@ export function queryAstraOffline(
       matchedCategories: ['gnss_navigation'],
       mode: 'OFFLINE_SERVERLESS_ENGINE',
       runtimeTelemetry,
+      groundedMatch: true,
+      citations: [
+        {
+          title: 'GNSS Satellite Lock Guide',
+          sourceOrg: 'FamilyPlayer Local Spatial Engine',
+          revisionDate: '2026-12-19',
+        },
+      ],
     };
   }
 
-  // Special SOS helpline intent
+  // 3. Special SOS helpline intent
   if (/sos|emergency|112|108|ambulance|police|fire|helpline|నంబర్|అత్యవసర/.test(q) && tokens.length <= 4) {
     return {
       title: 'Emergency Helplines & SOS Dispatch (Offline Reference)',
@@ -336,10 +408,19 @@ export function queryAstraOffline(
       matchedCategories: ['emergency_helplines'],
       mode: 'OFFLINE_SERVERLESS_ENGINE',
       runtimeTelemetry,
+      groundedMatch: true,
+      citations: [
+        {
+          title: 'India ERSS / NDMA Public Helplines Directory',
+          sourceOrg: 'Pack FP-KNOW-2026.12',
+          revisionDate: '2026-12-19',
+          staleWarning: 'Local district helplines can vary by state/disaster order; verify 112/108 when service returns.',
+        },
+      ],
     };
   }
 
-  // Score bundled knowledge entries deterministically
+  // 4. Score bundled knowledge entries deterministically
   const scored: { entry: OfflineKnowledgeEntry; score: number }[] = ASTRA_OFFLINE_KNOWLEDGE.map((entry) => {
     let score = 0;
     const hay = `${entry.titleEn} ${entry.keywords.join(' ')} ${entry.bodyEn}`.toLowerCase();
@@ -352,15 +433,32 @@ export function queryAstraOffline(
     .filter((x) => x.score > 0)
     .sort((a, b) => b.score - a.score);
 
-  if (scored.length > 0) {
+  if (scored.length > 0 && (!opts?.strictEmergencyMode || scored[0].score >= 5)) {
     const top = scored[0].entry;
-    const second = scored[1] && scored[1].score >= 4 ? scored[1].entry : null;
+    const second = scored[1] && scored[1].score >= 5 ? scored[1].entry : null;
+    const citations: AstraCitation[] = [
+      {
+        title: top.titleEn,
+        sourceOrg: top.sourceOrg || top.verifiedNotice,
+        revisionDate: top.revisionDate || '2026-12-19',
+        staleWarning: top.staleWarning,
+      },
+      ...(second
+        ? [
+            {
+              title: second.titleEn,
+              sourceOrg: second.sourceOrg || second.verifiedNotice,
+              revisionDate: second.revisionDate || '2026-12-19',
+            },
+          ]
+        : []),
+    ];
     return {
       title: top.titleEn,
       answer: [
         top.bodyEn,
         second ? `\nRelated (${second.titleEn}):\n${second.bodyEn}` : '',
-        `\n[Source note: ${top.verifiedNotice}]`,
+        `\n[Verified Pack FP-KNOW-2026.12: ${top.verifiedNotice}]`,
       ]
         .filter(Boolean)
         .join('\n'),
@@ -368,26 +466,37 @@ export function queryAstraOffline(
       matchedCategories: [top.category, ...(second ? [second.category] : [])],
       mode: 'OFFLINE_SERVERLESS_ENGINE',
       runtimeTelemetry,
+      groundedMatch: true,
+      citations,
     };
   }
 
   return {
-    title: 'Astra Offline Knowledge & Survival Helper',
-    answer: [
-      'No internet or cloud LLM is active right now, so Astra answered from your 100% bundled offline engine without guessing live web facts.',
-      'Ask Astra offline about:',
-      '• "First aid / bleeding / snakebite / burns"',
-      '• "Boil water / homemade ORS"',
-      '• "Power blackout / save battery"',
-      '• "Flood / cyclone / earthquake safety"',
-      '• "Where am I / nearest city / GPS compass"',
-      '• "Emergency numbers 108 / 112" or "Telugu help phrases"',
-    ].join('\n'),
+    title: opts?.strictEmergencyMode
+      ? 'Strict Emergency Mode — No Exact Verified Pack Match'
+      : 'Astra Offline Knowledge & Survival Helper',
+    answer: opts?.strictEmergencyMode
+      ? [
+          'In Strict Emergency Mode, Astra does not fabricate uncertain medical, rescue, legal, or live road-closure answers.',
+          'Please check the verified Emergency Checklist tab, check saved Family Notes, or contact local emergency services (112 / 108) when any route opens.',
+        ].join('\n')
+      : [
+          'No cloud LLM is active, so Astra answers strictly from your bundled FP-KNOW-2026.12 pack + saved Family Notes without guessing live internet facts.',
+          'Try asking:',
+          '• "First aid / bleeding / snakebite / burns"',
+          '• "Boil water / homemade ORS"',
+          '• "Power blackout / save battery"',
+          '• "Flood / cyclone / earthquake safety"',
+          '• "Where am I / nearest city / GPS compass"',
+          '• "Emergency numbers 108 / 112" or "Telugu help phrases"',
+        ].join('\n'),
     answerTe:
-      'ప్రస్తుతం ఇంటర్నెట్ లేదు. ప్రథమ చికిత్స, త్రాగునీరు, ORS, బ్యాటరీ సేవింగ్, తుఫాను/వరద జాగ్రత్తలు, లేదా సమీప GPS నగరాల గురించి అడగండి.',
+      'ఇంటర్నెట్ లేదు. ధృవీకరించిన ప్రథమ చికిత్స, త్రాగునీరు, ORS, బ్యాటరీ సేవింగ్, తుఫాను/వరద సూచనలు, లేదా సమీప GPS నగరాల గురించి అడగండి.',
     matchedCategories: ['offline_help'],
     mode: 'OFFLINE_SERVERLESS_ENGINE',
     runtimeTelemetry,
+    groundedMatch: false,
+    citations: [],
   };
 }
 

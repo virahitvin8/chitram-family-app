@@ -36,6 +36,8 @@ import { fetchRegisteredFamilyUsers } from '../../services/profilePersistenceSer
 import { fetchVaultItems } from '../../services/vaultService';
 import { type CallMediaType } from '../../services/webrtcService';
 import { enqueueOfflineItem } from '../../services/astraOfflineService';
+import { connectivityBroker } from '../../connectivity/connectivityBroker';
+import { getOrCreateLocalDeviceId } from '../../storage/familyLocalStore';
 import { getFamilyColorHex } from '../../app/constants';
 import type { ChatMessage, ChatThread, SharedMediaPayload } from '../../types/chat';
 
@@ -199,6 +201,18 @@ export default function ChatPage() {
     if (!text.trim() && !pendingShareToChat) return;
 
     const cleanText = text.trim();
+    const packetId = `pkt_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+    if (cleanText) {
+      connectivityBroker.sendResilientPacket({
+        packetId,
+        familyId: activeRoomId || 'local_default',
+        senderDeviceId: getOrCreateLocalDeviceId(),
+        senderName: userName || 'Member',
+        topic: 'family-chat',
+        priority: 1,
+        body: cleanText,
+      }).catch(() => {});
+    }
     if (typeof navigator !== 'undefined' && !navigator.onLine && cleanText) {
       enqueueOfflineItem({
         kind: 'chat',

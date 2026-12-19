@@ -17,6 +17,10 @@ export interface OfflineKnowledgeEntry {
   bodyEn: string;
   bodyTe: string;
   verifiedNotice: string;
+  sourceOrg?: string;
+  revisionDate?: string;
+  packVersion?: string;
+  staleWarning?: string;
 }
 
 export interface EmergencyHelpline {
@@ -48,6 +52,9 @@ export const OFFLINE_REGIONAL_WAYPOINTS: OfflineWaypointPreset[] = [
   { id: 'bom', name: 'Mumbai', nameTe: 'ముంబై', region: 'Maharashtra', lat: 19.076, lng: 72.8777, kind: 'city' },
   { id: 'del', name: 'New Delhi', nameTe: 'న్యూఢిల్లీ', region: 'Delhi NCR', lat: 28.6139, lng: 77.209, kind: 'city' },
 ];
+
+export const ASTRA_KNOWLEDGE_PACK_VERSION = 'FP-KNOW-2026.12';
+export const ASTRA_KNOWLEDGE_PACK_UPDATED = '2026-12-19';
 
 export const ASTRA_OFFLINE_KNOWLEDGE: OfflineKnowledgeEntry[] = [
   {

@@ -29,6 +29,7 @@ export type AppTab =
   | 'settings';
 
 const REDUCED_MOTION_LS = 'fp_reduced_motion';
+const LOW_POWER_LS = 'fp_low_power_mode';
 
 function applyReducedMotionDom(enabled: boolean): void {
   if (typeof document !== 'undefined') {
@@ -36,9 +37,18 @@ function applyReducedMotionDom(enabled: boolean): void {
   }
 }
 
+function applyLowPowerDom(enabled: boolean): void {
+  if (typeof document !== 'undefined') {
+    document.documentElement.dataset.lowPower = enabled ? 'true' : 'false';
+  }
+}
+
 const initialReduced =
   typeof localStorage !== 'undefined' && localStorage.getItem(REDUCED_MOTION_LS) === 'true';
+const initialLowPower =
+  typeof localStorage !== 'undefined' && localStorage.getItem(LOW_POWER_LS) === 'true';
 applyReducedMotionDom(initialReduced);
+applyLowPowerDom(initialLowPower);
 
 const initialRoom = typeof localStorage !== 'undefined' ? getStoredActiveRoom() : null;
 
@@ -56,6 +66,7 @@ interface AppState {
   families: UserFamilyRoom[];
   lang: 'en' | 'te';
   reducedMotion: boolean;
+  lowPowerMode: boolean;
   activeWatchItem: MediaItem | null;
   activeTvChannel: IptvChannel | null;
   pendingShareToChat: SharedMediaPayload | null;
@@ -70,6 +81,7 @@ interface AppState {
   setFamilies: (rooms: UserFamilyRoom[]) => void;
   setLang: (lang: 'en' | 'te') => void;
   setReducedMotion: (enabled: boolean) => void;
+  setLowPowerMode: (enabled: boolean) => void;
   openWatchItem: (item: MediaItem) => void;
   openTvChannel: (channel: IptvChannel) => void;
   shareToChat: (payload: SharedMediaPayload) => void;
@@ -94,6 +106,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   families: initialRoom ? [initialRoom] : [],
   lang: (typeof localStorage !== 'undefined' && (localStorage.getItem('chitram_lang') as 'en' | 'te')) || 'en',
   reducedMotion: initialReduced,
+  lowPowerMode: initialLowPower,
   activeWatchItem: null,
   activeTvChannel: null,
   pendingShareToChat: null,
@@ -162,6 +175,14 @@ export const useAppStore = create<AppState>((set, get) => ({
     } catch {}
     applyReducedMotionDom(enabled);
     set({ reducedMotion: enabled });
+  },
+
+  setLowPowerMode: (enabled) => {
+    try {
+      localStorage.setItem(LOW_POWER_LS, String(enabled));
+    } catch {}
+    applyLowPowerDom(enabled);
+    set({ lowPowerMode: enabled });
   },
 
   openWatchItem: (item) =>

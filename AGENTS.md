@@ -1,35 +1,32 @@
-# FamilyPlayer — Shared Project Agent Rules
+# FamilyPlayer — Shared Project Agent Rules (v5 Resilience-First + Media Compliance)
 
 ## Mission and Stack
-- Upgrade the existing Chitram / FamilyPlayer application in place (`React 18 + TypeScript + Vite + Tailwind CSS + Lucide + Zustand + TanStack Query + Vidstack + hls.js + Swiper + Supabase + Capacitor Android/iOS + Capgo OTA`).
-- Preserve working features and the existing Android upgrade path (`applicationId` / namespace `com.ngrk.chitram` and the existing release signing key identity). Do not rewrite the app into another framework without measured evidence and owner approval.
-- Primary target: responsive ad-free-at-the-app-level family media, communication, stories, news, family map, TV Connect, and multiplayer games across Android APK, iOS, and PWA fallback.
+- **Primary Mission:** FamilyPlayer is a local-first family continuity, communication, offline navigation, offline knowledge/AI, preparedness, media, and games system built over the Chitram codebase (`React 18 + TypeScript + Vite + Tailwind + Lucide + Zustand + TanStack Query + Vidstack + hls.js + Leaflet + Swiper + Supabase + Capacitor Android/iOS + Capgo OTA`).
+- Preserve the existing Android upgrade path (`applicationId` / namespace `com.ngrk.chitram` and existing release signing identity). Never rewrite the app into another framework without measured evidence and owner approval.
+- Primary targets: responsive app-level ad-free operation across **Android APK**, **iOS** (Xcode archive / TestFlight target), **Web / PWA**, and optional **FamilyNode** LAN relay.
 
-## Hard Invariants
-1. **Never proxy video bytes** through any backend server. Devices stream directly from authorized source URLs.
-2. **Never commit secrets, keystores, or service keys** (`*.keystore`, `*.jks`, `*.p12`, `*.pem`, `.env*`, `SUPABASE_SERVICE_ROLE_KEY`, LiveKit/TURN/FCM server keys). Never expose privileged secrets in `VITE_*`, client code, or public artifacts.
-3. **Never add** YouTube ad stripping, stream extraction, signature deciphering, PO-token generation, DRM bypass, audio/video separation, YouTube download scrapers (`NewPipeExtractor`, `yt-dlp`, `YTXTube`), or unsupported background playback.
-4. **YouTube playback** uses official privacy-enhanced embeds (`youtube-nocookie.com`) and permitted YouTube Data API v3 / channel RSS feeds. FamilyPlayer has zero app-level ads; never misrepresent YouTube-served ads as removed.
-5. **Respect YouTube API quotas:** check `youtube_search_cache` (6h TTL) before `search.list`; resolve known IDs/URLs via `videos.list` (or link normalization); use channel RSS for followed-channel feeds where supported. Search/browse works inside FamilyPlayer without requiring URL paste.
-6. **Keep `base: './'`** in `vite.config.ts` for Capacitor `file://` and OTA bundle loading; never cache or proxy video streams inside Workbox.
-7. **Only `http:` and `https:` URLs** may be persisted or opened. Validate hosts, redirects, and allow-lists before playing/opening external media or playlists. Keep external IPTV/playlist screening intact (`Little Kids` profile sees allow-listed items only).
-8. **Server-side family isolation:** family membership, chat, calls, stories, Vault, games, and location sharing must enforce `auth.uid()` + server-side family membership via Supabase RLS and RPCs — never display names or client-only filters.
-9. **Consent & calling boundaries:** location sharing is opt-in, family-scoped, time-limited, and revocable. Call initiation never bypasses explicit recipient accept/reject.
-10. **Single version truth:** app version, Android `versionCode` / `versionName`, iOS `CFBundleShortVersionString` / `CFBundleVersion`, and OTA manifest version derive from unified version metadata without reusing or downgrading `versionCode`.
-11. **Work cleanly when env vars are missing** via explicit local-demo safeguards or documented defaults without masquerading offline/local data as synchronized production data.
-12. **Human approval gates:** schema/RLS changes on production, destructive data deletion, signing-key rotation, OTA trust-root changes, and billable third-party provisioning require explicit owner approval.
-13. **Verification honesty:** a `typecheck` or `vite build` pass is not end-to-end verification. State exact commands run and distinguish compiled code from tested/device-verified behavior.
+## Authoritative v5 Resilience Invariants (§19)
+1. **Local-First:** Critical UI and domain state read and write local storage first (`FamilyLocalStore` IndexedDB/SQLite mirror). No cloud call is ever required to launch, browse local data, or record an outgoing message/check-in.
+2. **Offline-Core:** Profiles, joined family rooms, queued messages, downloaded regional map packs, offline AI/knowledge packs, Emergency Kit checklists, and solo games operate with all external endpoints blocked.
+3. **No Mandatory Backend ("Serverless Local Core"):** Supabase is an optional remote sync, notification, and backup adapter—never the sole data store or required signaling hub.
+4. **Durable Queue & Truthful States:** Every outgoing packet is persisted transactionally with a unique `packetId`, expiry/TTL, priority (`0` emergency .. `3` bulk), and truthful lifecycle state (`Saved on this device` -> `Queued` -> `Relayed` -> `Delivered to device` -> `Acknowledged` -> `Expired`). Never claim remote delivery merely because a local send succeeded.
+5. **Transport Abstraction:** Feature UI communicates through `ConnectivityBroker` and domain stores, never coupling core resilience UI tightly to a single cloud channel.
+6. **Honest Satellite & Radio Hardware Reporting:** Surface D2D / Satellite IP / LoRa / BLE / Wi-Fi Direct only when real OS/hardware/provider capabilities exist. Passive one-way GNSS (`GPS/GLONASS/Galileo/NavIC`) computes position locally without cell signal and must never be misrepresented as two-way satellite messaging.
+7. **Offline Maps & Attribution:** Pre-downloaded regional tiles/grids operate offline without hitting live tile servers; retain ODbL OpenStreetMap attribution, cache bounds responsibly, and clearly mark last-known remote family pins with age and expiry.
+8. **Local AI Grounding:** Emergency and offline AI runs zero-network local retrieval/on-device guidance first, cites bundled source pack revisions, refuses to fabricate uncertain medical/rescue claims, and keeps prompts/history private on device by default.
+9. **Tenant & Crypto Hygiene:** Family isolation, explicit opt-in location, short TTLs, anti-replay signatures/checks, and zero raw private data in discovery beacons apply across both local peer transfers and cloud RLS rows.
+10. **Constrained-Link Honesty & Radio Limits:** Never represent narrowband SMS/QR/LoRa text paths as HD voice/video channels. Emergency packets preempt bulk sync.
+11. **OS Background Reality & Battery Honesty:** Account for Android Doze / iOS suspension honestly; never pretend background sockets survive indefinitely without OS push/foreground execution, and offer Low-Power Blackout Mode without claiming devices run unpowered.
 
-## Accessibility & User Experience
-- Age brackets: Little Kids (`0–8`), Explorers (`8–16`), Youth & Tech (`16–25`), Adults (`25–45`), Seniors (`45–80`).
-- Minimum tap target `>= 48x48` (`>= 56px` primary buttons, `>= 64px` for Little Kids/Seniors), `>= 4.5:1` contrast, `prefers-reduced-motion` support, and clear English + Telugu i18n labels.
+## Preserved Media, Security & Build Invariants
+12. **Never proxy video bytes** through any backend server; stream directly from authorized source URLs.
+13. **Never commit secrets, keystores, or service keys** (`*.keystore`, `*.jks`, `*.p12`, `*.pem`, `.env*`, `SUPABASE_SERVICE_ROLE_KEY`, TURN/FCM keys). Never put privileged keys in `VITE_*` or client bundles.
+14. **Never add** YouTube ad stripping, stream extraction, signature deciphering, PO-token generation, DRM bypass, download scraping (`NewPipeExtractor`, `yt-dlp`, `YTXTube`), or unsupported background YouTube playback.
+15. **YouTube playback** remains inside official `youtube-nocookie.com` embeds with permitted YouTube Data API v3 / channel RSS discovery (`youtube_search_cache` 6h TTL). Never claim YouTube-served ads are removed.
+16. **Keep `base: './'`** in `vite.config.ts` for Capacitor `file://` & OTA compatibility; keep Workbox caching web shell/fonts/UI only (never video streams); enforce `http:`/`https:`-only external URL validation and Little Kids allow-lists.
+17. **Human Approval Gates & Verification Honesty:** Production DB migrations (`003`), destructive deletions, signing key rotation, paid provider provisioning, and third-party news syndication require owner confirmation. Always report exact commands run and clearly mark hardware-untested flows `NOT_AUDITED` / `NOT RUN`.
 
-## Commands & Workflow
-- `npm run dev` — start Vite dev server
-- `npm run typecheck` — `tsc --noEmit`
-- `npm run build` — `tsc --noEmit && vite build`
-- `npm run test` — automated unit/rule tests
-- `npm run mobile:sync` — `npm run build && npx cap sync android` (and `ios` where configured)
-- Inspect `docs/DESIGN_SYSTEM.md` and `docs/FORENSIC_AUDIT.md` before editing `src/features/**`.
-- Add forward-only SQL migrations (`supabase/migrations/00X_*.sql`); never mutate already-applied production SQL history silently.
-- Benchmark `docs/AI_COLLABORATION.md` for bench interaction norms.
+## Accessibility & Commands
+- Minimum tap target `>= 48x48 px` (`>= 56px` primary CTAs, `>= 64px` Little Kids/Seniors), `>= 4.5:1` contrast, bundled local `Inter` + `Noto Sans Telugu` fonts, and reduced-motion / Low-Power support.
+- Scripts: `npm run dev` | `npm run typecheck` | `npm run build` | `npm run test` | `npm run mobile:sync`
+- Forward-only SQL migrations in `supabase/migrations/00X_*.sql`; inspect `docs/DESIGN_SYSTEM.md`, `docs/FORENSIC_AUDIT.md`, and `docs/ARCHITECTURE.md` before major UI changes.

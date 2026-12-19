@@ -86,6 +86,24 @@ public class FamilyPlayerNativePlugin extends Plugin {
         call.resolve(ret);
     }
 
+    @PluginMethod
+    public void getResilienceCapabilities(PluginCall call) {
+        PackageManager pm = getContext().getPackageManager();
+        boolean ble = pm.hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE);
+        boolean wifiDirect = pm.hasSystemFeature(PackageManager.FEATURE_WIFI_DIRECT);
+        boolean wifiAware = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+            && pm.hasSystemFeature(PackageManager.FEATURE_WIFI_AWARE);
+        boolean gnss = pm.hasSystemFeature(PackageManager.FEATURE_LOCATION_GPS);
+
+        JSObject ret = new JSObject();
+        ret.put("androidApiLevel", Build.VERSION.SDK_INT);
+        ret.put("bleSupported", ble);
+        ret.put("wifiDirectSupported", wifiDirect);
+        ret.put("wifiAwareSupported", wifiAware);
+        ret.put("gnssSupported", gnss);
+        call.resolve(ret);
+    }
+
     private boolean hasAndroidPerm(String perm) {
         return ContextCompat.checkSelfPermission(getContext(), perm) == PackageManager.PERMISSION_GRANTED;
     }

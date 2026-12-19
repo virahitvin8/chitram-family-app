@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "ota:manifest": "node scripts/generate-ota-manifest.mjs",
     "mobile:sync": "npm run build && npx cap sync"
   },
   "dependencies": {

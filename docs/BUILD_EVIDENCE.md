@@ -1,13 +1,14 @@
 # Build, Signing & Verification Evidence Log
 
-## Local Verification (Post-Final Edit)
+## Local Verification (Post-Final Edit — v5 Resilience Upgrade)
 1. `npm run test` (`vitest run`):
    - `tests/security/astraAndTenantSecurity.test.ts`: `8/8 passed`
+   - `tests/security/resilienceFailureInjection.test.ts`: `6/6 passed`
    - `src/services/__tests__/securityAndMedia.test.ts`: `4/4 passed`
    - `src/features/hub/__tests__/games.test.ts`: `7/7 passed`
-   - **Total:** `3 test files, 19/19 tests passed`
+   - **Total:** `4 test files, 25/25 tests passed`
 2. `npm run typecheck` (`tsc --noEmit`): exited `0`.
-3. `npm run build` (`vite build`): exited `0`, Workbox generated `dist/sw.js` with `100` precached entries (`4280.78 KiB`, including bundled `Inter` and `Noto Sans Telugu` `.woff2` fonts).
+3. `npm run build` (`vite build`) + `npm run ota:manifest`: exited `0`, Workbox generated `dist/sw.js` with `101` precached entries (`4319.28 KiB`, including bundled `Inter` and `Noto Sans Telugu` `.woff2` fonts), and generated `dist/ota-manifest.json` after SW emission.
 4. `npx cap sync android` & `npx cap sync ios`: both exited `0` (8 Capacitor plugins detected).
 
 ## GitHub Actions CI Evidence

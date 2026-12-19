@@ -8,6 +8,7 @@ import { useAppStore } from '../../store/useAppStore';
 import { useCallStore } from '../../services/callStore';
 import { requestOptInLocationPermission } from '../../services/nativeBridge';
 import { upsertOfflineWaypoint } from '../../services/astraOfflineService';
+import { createOfflineResilientTileLayer } from '../../services/offlineMapPackService';
 import WavePanel from '../../components/layout/WavePanel';
 
 interface FamilyPin {
@@ -59,10 +60,7 @@ export default function FamilyMapPage() {
       worldCopyJump: true,
     }).setView([18.5, 79.0], 5);
 
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors',
-      maxZoom: 18,
-    }).addTo(map);
+    createOfflineResilientTileLayer(L).addTo(map);
 
     const layer = L.layerGroup().addTo(map);
     mapRef.current = map;
