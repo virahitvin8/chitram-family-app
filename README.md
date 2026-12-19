@@ -6,7 +6,7 @@
 
 [![Android APK](https://img.shields.io/badge/Android_APK-Download_Latest-059669?style=for-the-badge&logo=android&logoColor=white)](https://github.com/virahitvin8/chitram-family-app/releases/latest/download/FamilyPlayer.apk)
 [![iOS IPA](https://img.shields.io/badge/iOS_IPA-Download_Latest-0d9488?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/virahitvin8/chitram-family-app/releases/latest/download/FamilyPlayer-iOS-Unsigned.ipa)
-[![Web PWA](https://img.shields.io/badge/Web_PWA-Open_Live_App-0ea5e9?style=for-the-badge&logo=googlechrome&logoColor=white)](https://chitrama.netlify.app)
+[![Web PWA](https://img.shields.io/badge/Web_PWA-Open_Live_App-0ea5e9?style=for-the-badge&logo=googlechrome&logoColor=white)](https://virahitvin8.github.io/chitram-family-app/)
 
 </div>
 
@@ -18,7 +18,7 @@
 |---|---|---|
 | **Android APK (Signed)** | [Download `FamilyPlayer.apk`](https://github.com/virahitvin8/chitram-family-app/releases/latest/download/FamilyPlayer.apk) | Signed release APK with automatic in-app OTA updates |
 | **iOS IPA** | [Download `FamilyPlayer-iOS-Unsigned.ipa`](https://github.com/virahitvin8/chitram-family-app/releases/latest/download/FamilyPlayer-iOS-Unsigned.ipa) | Latest iOS archive for AltStore / Sideloadly |
-| **Web PWA (Live)** | [Open `chitrama.netlify.app`](https://chitrama.netlify.app) | Runs directly in Chrome, Safari, Edge, and TV browsers |
+| **Web PWA (Live)** | [Open `virahitvin8.github.io/chitram-family-app`](https://virahitvin8.github.io/chitram-family-app/) | Runs directly in Chrome, Safari, Edge, and TV browsers |
 
 ---
 
