@@ -49,9 +49,9 @@ function decodeText(raw: string): string {
   // Decode entities FIRST so escaped HTML tags & zero-width markers (&zwnj;, \u200c, ZWNJ:) are stripped cleanly
   return raw
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
-    .replace(/&amp;/g, '&')
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
     .replace(/&nbsp;/g, ' ')
@@ -59,6 +59,20 @@ function decodeText(raw: string): string {
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+function extractImageUrl(itemXml: string): string | undefined {
+  const unescaped = itemXml
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"');
+  const match =
+    unescaped.match(/<media:(?:thumbnail|content)[^>]+url=["'](https?:\/\/[^"']+)["']/i) ||
+    unescaped.match(/<enclosure[^>]+url=["'](https?:\/\/[^"']+)["']/i) ||
+    unescaped.match(/<img[^>]+src=["'](https?:\/\/[^"']+)["']/i) ||
+    unescaped.match(/url=["'](https?:\/\/[^"']+\.(?:jpg|jpeg|png|webp)[^"']*)["']/i);
+  return match?.[1];
 }
 
 function pickTag(block: string, tag: string): string {
@@ -79,9 +93,7 @@ function parseRssBlocks(xml: string, sourceName: string, language: 'te' | 'hi' |
     const link = decodeText(linkMatch?.[1] || 'https://news.google.com');
     const desc = decodeText(pickTag(itemXml, 'description') || title);
     const pubDate = decodeText(pickTag(itemXml, 'pubDate')) || new Date().toISOString();
-    const imgMatch =
-      itemXml.match(/url=["'](https?:\/\/[^"']+\.(?:jpg|jpeg|png|webp)[^"']*)["']/i) ||
-      itemXml.match(/<media:thumbnail[^>]+url=["'](https?:\/\/[^"']+)["']/i);
+    const imageUrl = extractImageUrl(itemXml);
     return {
       id: `${sourceName.replace(/\s+/g, '-').toLowerCase()}-${idx}-${title.slice(0, 14)}`,
       title,
@@ -91,7 +103,7 @@ function parseRssBlocks(xml: string, sourceName: string, language: 'te' | 'hi' |
       publishedAt: pubDate,
       language,
       category,
-      imageUrl: imgMatch?.[1] || undefined,
+      imageUrl,
     };
   });
 }

@@ -17,6 +17,7 @@ import {
 import { useAppStore, type AppTab } from '../../store/useAppStore';
 import { fetchVaultItems, getLocalWatchProgress } from '../../services/vaultService';
 import { saveAndPersistProfile } from '../../services/profilePersistenceService';
+import { createFamilyRoom, joinFamilyRoomByInvite, renameFamilyRoom } from '../../services/familyRoomService';
 import { fetchShortNews } from '../../services/newsService';
 import { supabase } from '../../lib/supabase';
 import { UI_STRINGS } from '../../i18n/strings';
@@ -42,6 +43,9 @@ export default function HomePage() {
     userAvatarUrl,
     activeRoomId,
     activeRoomName,
+    activeRoomCode,
+    activeRoomRole,
+    setActiveRoom,
     setUserAvatar,
     setActiveTab,
     openWatchItem,
@@ -52,6 +56,10 @@ export default function HomePage() {
   const [editingAvatar, setEditingAvatar] = useState(false);
   const [draftEmoji, setDraftEmoji] = useState(userAvatarEmoji);
   const [draftUrl, setDraftUrl] = useState(userAvatarUrl);
+  const [homeJoinCode, setHomeJoinCode] = useState('');
+  const [homeRoomMsg, setHomeRoomMsg] = useState('');
+  const [renamingRoom, setRenamingRoom] = useState(false);
+  const [roomNameDraft, setRoomNameDraft] = useState('');
 
   const quickLaunch: { id: AppTab; label: string; icon: typeof Tv; badgeColor: string }[] = [
     { id: 'livetv', label: t.liveTv, icon: Tv, badgeColor: '#38bdf8' },
@@ -146,6 +154,123 @@ export default function HomePage() {
           </div>
         </div>
       </WavePanel>
+
+      {/* Family Room Status & Quick Join / Create (Max 20 Members) */}
+      <section className="rounded-2xl fp-glass-green p-4 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="text-xs">
+            {activeRoomId && !activeRoomId.startsWith('local_') ? (
+              <span className="text-[#2dd4bf] font-extrabold">
+                Joined Family Room: <span className="text-white">{activeRoomName}</span>
+                {activeRoomCode ? ` • Code: ${activeRoomCode}` : ''}
+                {activeRoomRole === 'owner' ? ' • Admin' : ''}
+              </span>
+            ) : (
+              <span className="text-[#fbbf24] font-extrabold">
+                Not in a synced Family Room yet — Create or enter a Family Code below
+              </span>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {activeRoomRole === 'owner' && activeRoomId && !activeRoomId.startsWith('local_') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setRoomNameDraft(activeRoomName || '');
+                  setRenamingRoom((v) => !v);
+                }}
+                className="px-3 py-1.5 rounded-xl bg-[#071e30] border border-[#1d6f8a] text-[11px] font-bold text-[#bae6fd]"
+              >
+                Rename Group
+              </button>
+            )}
+            {(!activeRoomId || activeRoomId.startsWith('local_')) && (
+              <button
+                type="button"
+                onClick={async () => {
+                  setHomeRoomMsg('');
+                  try {
+                    const room = await createFamilyRoom({
+                      roomName: `${userName || 'My'} Family`,
+                      displayName: userName || 'Owner',
+                    });
+                    setActiveRoom(room);
+                    setHomeRoomMsg(`Created ${room.name}! Share code ${room.inviteCode} (up to 20 members).`);
+                  } catch (err) {
+                    setHomeRoomMsg(err instanceof Error ? err.message : 'Unable to create room.');
+                  }
+                }}
+                className="px-3 py-1.5 rounded-xl bg-[#22C55E] text-white text-[11px] font-extrabold"
+              >
+                Create Synced Room
+              </button>
+            )}
+          </div>
+        </div>
+
+        {renamingRoom && activeRoomId && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              try {
+                const updated = await renameFamilyRoom(activeRoomId, roomNameDraft);
+                if (updated) setActiveRoom(updated);
+                setRenamingRoom(false);
+                setHomeRoomMsg('Family group name updated.');
+              } catch (err) {
+                setHomeRoomMsg(err instanceof Error ? err.message : 'Rename failed.');
+              }
+            }}
+            className="flex gap-2"
+          >
+            <input
+              type="text"
+              value={roomNameDraft}
+              onChange={(e) => setRoomNameDraft(e.target.value)}
+              placeholder="New Family Group Name"
+              className="flex-1 min-h-[40px] px-3 rounded-xl bg-[#071e30] border border-[#1d6f8a] text-xs text-white"
+            />
+            <button type="submit" className="px-3 rounded-xl bg-[#22C55E] text-white text-xs font-extrabold">
+              Save
+            </button>
+          </form>
+        )}
+
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!homeJoinCode.trim()) return;
+            setHomeRoomMsg('');
+            try {
+              const joined = await joinFamilyRoomByInvite({
+                inviteCode: homeJoinCode.trim(),
+                displayName: userName || 'Family Member',
+              });
+              setActiveRoom(joined);
+              setHomeJoinCode('');
+              setHomeRoomMsg(`Joined ${joined.name}!`);
+            } catch (err) {
+              setHomeRoomMsg(err instanceof Error ? err.message : 'Invite code invalid or room full.');
+            }
+          }}
+          className="flex gap-2"
+        >
+          <input
+            type="text"
+            value={homeJoinCode}
+            onChange={(e) => setHomeJoinCode(e.target.value.toUpperCase())}
+            placeholder="Enter Family Room Invite Code to join..."
+            className="flex-1 min-h-[42px] px-3 rounded-xl bg-[#071e30] border border-[#1d6f8a] text-xs text-white uppercase"
+          />
+          <button
+            type="submit"
+            className="min-h-[42px] px-4 rounded-xl bg-[#F59E0B] text-[#061826] text-xs font-extrabold"
+          >
+            Join Room
+          </button>
+        </form>
+        {homeRoomMsg && <p className="text-[11px] font-bold text-[#2dd4bf]">{homeRoomMsg}</p>}
+      </section>
 
       {/* Primary Destinations Grid */}
       <section className="grid grid-cols-2 sm:grid-cols-4 gap-3">

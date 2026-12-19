@@ -22,6 +22,7 @@ import {
 import { supabase } from '../../../lib/supabase';
 import { useAppStore } from '../../../store/useAppStore';
 import LiveMatchScoreboard, { notifyFamilyGroupScoreboard } from './LiveMatchScoreboard';
+import { playDiceRollSound, playMoveSound, playWinSound } from '../../../services/gameSoundService';
 
 export default function BoardGamesRoom() {
   const { userName, userId } = useAppStore();
@@ -31,6 +32,13 @@ export default function BoardGamesRoom() {
   const [statusMsg, setStatusMsg] = useState('');
   const [p1TokenColor, setP1TokenColor] = useState('#38bdf8');
   const [ludoPair, setLudoPair] = useState<[LudoColor, LudoColor]>(['emerald', 'gold']);
+  const [diceRolling, setDiceRolling] = useState(false);
+
+  const triggerDiceAnimation = () => {
+    playDiceRollSound();
+    setDiceRolling(true);
+    window.setTimeout(() => setDiceRolling(false), 360);
+  };
 
   // Snakes & Ladders state
   const [snakesState, setSnakesState] = useState(() => ({
@@ -160,10 +168,14 @@ export default function BoardGamesRoom() {
     if (!room && snakesState.turnSeat !== 0) return;
 
     const mySeat = room ? room.players_json.find((p) => p.userId === userId)?.seat ?? 0 : 0;
+    triggerDiceAnimation();
     const roll = Math.floor(Math.random() * 6) + 1;
     const move = applySnakeLadderMove(snakesState.positions[mySeat], roll);
     const nextPositions: [number, number] = [...snakesState.positions] as [number, number];
     nextPositions[mySeat] = move.nextPos;
+
+    if (move.event === 'win') playWinSound();
+    else playMoveSound();
 
     const nextState = {
       positions: nextPositions,
@@ -195,6 +207,7 @@ export default function BoardGamesRoom() {
     }
     if (!room && currentLudoColor !== 'emerald') return;
 
+    triggerDiceAnimation();
     const roll = Math.floor(Math.random() * 6) + 1;
     const legal = getLegalLudoTokens(ludoState, currentLudoColor, roll);
     if (legal.length === 0) {
@@ -216,6 +229,8 @@ export default function BoardGamesRoom() {
   const handleSelectLudoToken = async (tokenIdx: number) => {
     if (rolledValue === null) return;
     const nextState = applyLudoTokenMove(ludoState, currentLudoColor, tokenIdx, rolledValue);
+    if (nextState.winner) playWinSound();
+    else playMoveSound();
     setLudoState(nextState);
     setRolledValue(null);
 
@@ -498,59 +513,140 @@ export default function BoardGamesRoom() {
             })}
           </div>
 
-          <div className="max-w-[360px] mx-auto aspect-square rounded-2xl border-4 border-[#fbbf24] bg-[#f8fafc] p-1.5 grid grid-cols-3 grid-rows-3 gap-1 shadow-2xl">
-            <div className="rounded-xl bg-[#16a34a] p-2 grid grid-cols-2 gap-1.5 place-items-center border-2 border-[#052e16]">
-              {ludoState.tokens.emerald.map((pos, i) => (
-                <span key={i} className={`w-4 h-4 rounded-full border-2 border-white ${pos === -1 ? 'bg-[#4ade80]' : 'bg-white/30'}`} />
-              ))}
-            </div>
-            <div className="rounded-lg bg-[#e2e8f0] grid grid-cols-3 grid-rows-6 gap-0.5 p-0.5 text-[8px] font-black text-[#0f172a]">
-              {Array.from({ length: 18 }).map((_, i) => (
-                <div key={i} className={`flex items-center justify-center rounded-sm ${i % 3 === 1 && i > 2 ? 'bg-[#facc15]' : 'bg-white'}`}>
-                  {i === 6 ? '★' : ''}
-                </div>
-              ))}
-            </div>
-            <div className="rounded-xl bg-[#eab308] p-2 grid grid-cols-2 gap-1.5 place-items-center border-2 border-[#713f12]">
-              {ludoState.tokens.gold.map((pos, i) => (
-                <span key={i} className={`w-4 h-4 rounded-full border-2 border-white ${pos === -1 ? 'bg-[#fef08a]' : 'bg-white/30'}`} />
-              ))}
-            </div>
-            <div className="rounded-lg bg-[#e2e8f0] grid grid-cols-6 grid-rows-3 gap-0.5 p-0.5 text-[8px] font-black text-[#0f172a]">
-              {Array.from({ length: 18 }).map((_, i) => (
-                <div key={i} className={`flex items-center justify-center rounded-sm ${i >= 6 && i < 12 && i % 6 > 0 ? 'bg-[#22c55e]' : 'bg-white'}`}>
-                  {i === 1 ? '★' : ''}
-                </div>
-              ))}
-            </div>
-            <div className="rounded-xl bg-gradient-to-br from-[#22c55e] via-[#facc15] to-[#0284c7] flex flex-col items-center justify-center text-[#061826] font-black text-xs shadow-inner">
-              <span>🏠</span>
-              <span>HOME</span>
-            </div>
-            <div className="rounded-lg bg-[#e2e8f0] grid grid-cols-6 grid-rows-3 gap-0.5 p-0.5 text-[8px] font-black text-[#0f172a]">
-              {Array.from({ length: 18 }).map((_, i) => (
-                <div key={i} className={`flex items-center justify-center rounded-sm ${i >= 6 && i < 12 && i % 6 < 5 ? 'bg-[#0ea5e9]' : 'bg-white'}`}>
-                  {i === 16 ? '★' : ''}
-                </div>
-              ))}
-            </div>
-            <div className="rounded-xl bg-[#e11d48] p-2 grid grid-cols-2 gap-1.5 place-items-center border-2 border-[#881337]">
-              {ludoState.tokens.rose.map((pos, i) => (
-                <span key={i} className={`w-4 h-4 rounded-full border-2 border-white ${pos === -1 ? 'bg-[#fda4af]' : 'bg-white/30'}`} />
-              ))}
-            </div>
-            <div className="rounded-lg bg-[#e2e8f0] grid grid-cols-3 grid-rows-6 gap-0.5 p-0.5 text-[8px] font-black text-[#0f172a]">
-              {Array.from({ length: 18 }).map((_, i) => (
-                <div key={i} className={`flex items-center justify-center rounded-sm ${i % 3 === 1 && i < 15 ? 'bg-[#fb7185]' : 'bg-white'}`}>
-                  {i === 11 ? '★' : ''}
-                </div>
-              ))}
-            </div>
-            <div className="rounded-xl bg-[#0284c7] p-2 grid grid-cols-2 gap-1.5 place-items-center border-2 border-[#0c4a6e]">
-              {ludoState.tokens.sky.map((pos, i) => (
-                <span key={i} className={`w-4 h-4 rounded-full border-2 border-white ${pos === -1 ? 'bg-[#7dd3fc]' : 'bg-white/30'}`} />
-              ))}
-            </div>
+          <div className={`max-w-[360px] mx-auto aspect-square rounded-2xl border-4 border-[#fbbf24] bg-[#f8fafc] p-1.5 grid grid-cols-3 grid-rows-3 gap-1 shadow-2xl ${diceRolling ? 'ring-4 ring-[#2dd4bf]/60' : ''}`}>
+            {(() => {
+              const tokenDots = (globalTarget: number | null, homeTarget?: { color: LudoColor; step: number }) => {
+                const here: { color: LudoColor; idx: number }[] = [];
+                ludoState.activeColors.forEach((col) => {
+                  ludoState.tokens[col].forEach((relPos, idx) => {
+                    if (homeTarget && col === homeTarget.color && relPos === 50 + homeTarget.step) {
+                      here.push({ color: col, idx });
+                    } else if (globalTarget !== null && relPos >= 0 && relPos <= 50 && toGlobalTrackIndex(col, relPos) === globalTarget) {
+                      here.push({ color: col, idx });
+                    }
+                  });
+                });
+                if (here.length === 0) return null;
+                const fillMap: Record<LudoColor, string> = {
+                  emerald: 'bg-[#16a34a] border-white',
+                  gold: 'bg-[#eab308] border-[#422006]',
+                  sky: 'bg-[#0284c7] border-white',
+                  rose: 'bg-[#e11d48] border-white',
+                };
+                return (
+                  <div className="flex flex-wrap items-center justify-center gap-0.5">
+                    {here.map((t) => (
+                      <span
+                        key={`${t.color}-${t.idx}`}
+                        className={`w-2.5 h-2.5 rounded-full border shadow transition-transform duration-300 scale-110 ${fillMap[t.color]}`}
+                      />
+                    ))}
+                  </div>
+                );
+              };
+
+              const topArmMap = (i: number): { g: number | null; h?: { color: LudoColor; step: number } } => {
+                const r = Math.floor(i / 3);
+                const c = i % 3;
+                if (c === 0) return { g: 10 - r };
+                if (c === 1) return r === 0 ? { g: 11 } : { g: null, h: { color: 'gold', step: r } };
+                return { g: 12 + r };
+              };
+              const leftArmMap = (i: number): { g: number | null; h?: { color: LudoColor; step: number } } => {
+                const r = Math.floor(i / 6);
+                const c = i % 6;
+                if (r === 0) return { g: c === 0 ? 51 : c - 1 };
+                if (r === 1) return c === 0 ? { g: 50 } : { g: null, h: { color: 'emerald', step: c } };
+                return { g: 49 - c };
+              };
+              const rightArmMap = (i: number): { g: number | null; h?: { color: LudoColor; step: number } } => {
+                const r = Math.floor(i / 6);
+                const c = i % 6;
+                if (r === 0) return { g: 18 + c };
+                if (r === 1) return c === 5 ? { g: 24 } : { g: null, h: { color: 'sky', step: 5 - c } };
+                return { g: 30 - c };
+              };
+              const bottomArmMap = (i: number): { g: number | null; h?: { color: LudoColor; step: number } } => {
+                const r = Math.floor(i / 3);
+                const c = i % 3;
+                if (c === 2) return { g: 31 + r };
+                if (c === 1) return r === 5 ? { g: 37 } : { g: null, h: { color: 'rose', step: 5 - r } };
+                return { g: 43 - r };
+              };
+
+              return (
+                <>
+                  <div className="rounded-xl bg-[#16a34a] p-2 grid grid-cols-2 gap-1.5 place-items-center border-2 border-[#052e16]">
+                    {ludoState.tokens.emerald.map((pos, i) => (
+                      <span key={i} className={`w-4 h-4 rounded-full border-2 border-white transition-all ${pos === -1 ? 'bg-[#4ade80] shadow' : 'bg-white/25'}`} />
+                    ))}
+                  </div>
+                  <div className="rounded-lg bg-[#e2e8f0] grid grid-cols-3 grid-rows-6 gap-0.5 p-0.5 text-[8px] font-black text-[#0f172a]">
+                    {Array.from({ length: 18 }).map((_, i) => {
+                      const cell = topArmMap(i);
+                      const tokens = tokenDots(cell.g, cell.h);
+                      return (
+                        <div key={i} className={`flex items-center justify-center rounded-sm ${i % 3 === 1 && i > 2 ? 'bg-[#facc15]' : 'bg-white'}`}>
+                          {tokens || (i === 5 ? '★' : '')}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="rounded-xl bg-[#eab308] p-2 grid grid-cols-2 gap-1.5 place-items-center border-2 border-[#713f12]">
+                    {ludoState.tokens.gold.map((pos, i) => (
+                      <span key={i} className={`w-4 h-4 rounded-full border-2 border-white transition-all ${pos === -1 ? 'bg-[#fef08a] shadow' : 'bg-white/25'}`} />
+                    ))}
+                  </div>
+                  <div className="rounded-lg bg-[#e2e8f0] grid grid-cols-6 grid-rows-3 gap-0.5 p-0.5 text-[8px] font-black text-[#0f172a]">
+                    {Array.from({ length: 18 }).map((_, i) => {
+                      const cell = leftArmMap(i);
+                      const tokens = tokenDots(cell.g, cell.h);
+                      return (
+                        <div key={i} className={`flex items-center justify-center rounded-sm ${i >= 6 && i < 12 && i % 6 > 0 ? 'bg-[#22c55e]' : 'bg-white'}`}>
+                          {tokens || (i === 1 ? '★' : '')}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="rounded-xl bg-gradient-to-br from-[#22c55e] via-[#facc15] to-[#0284c7] flex flex-col items-center justify-center text-[#061826] font-black text-xs shadow-inner">
+                    <span>🏠</span>
+                    <span>HOME</span>
+                  </div>
+                  <div className="rounded-lg bg-[#e2e8f0] grid grid-cols-6 grid-rows-3 gap-0.5 p-0.5 text-[8px] font-black text-[#0f172a]">
+                    {Array.from({ length: 18 }).map((_, i) => {
+                      const cell = rightArmMap(i);
+                      const tokens = tokenDots(cell.g, cell.h);
+                      return (
+                        <div key={i} className={`flex items-center justify-center rounded-sm ${i >= 6 && i < 12 && i % 6 < 5 ? 'bg-[#0ea5e9]' : 'bg-white'}`}>
+                          {tokens || (i === 16 ? '★' : '')}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="rounded-xl bg-[#e11d48] p-2 grid grid-cols-2 gap-1.5 place-items-center border-2 border-[#881337]">
+                    {ludoState.tokens.rose.map((pos, i) => (
+                      <span key={i} className={`w-4 h-4 rounded-full border-2 border-white transition-all ${pos === -1 ? 'bg-[#fda4af] shadow' : 'bg-white/25'}`} />
+                    ))}
+                  </div>
+                  <div className="rounded-lg bg-[#e2e8f0] grid grid-cols-3 grid-rows-6 gap-0.5 p-0.5 text-[8px] font-black text-[#0f172a]">
+                    {Array.from({ length: 18 }).map((_, i) => {
+                      const cell = bottomArmMap(i);
+                      const tokens = tokenDots(cell.g, cell.h);
+                      return (
+                        <div key={i} className={`flex items-center justify-center rounded-sm ${i % 3 === 1 && i < 15 ? 'bg-[#fb7185]' : 'bg-white'}`}>
+                          {tokens || (i === 12 ? '★' : '')}
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="rounded-xl bg-[#0284c7] p-2 grid grid-cols-2 gap-1.5 place-items-center border-2 border-[#0c4a6e]">
+                    {ludoState.tokens.sky.map((pos, i) => (
+                      <span key={i} className={`w-4 h-4 rounded-full border-2 border-white transition-all ${pos === -1 ? 'bg-[#7dd3fc] shadow' : 'bg-white/25'}`} />
+                    ))}
+                  </div>
+                </>
+              );
+            })()}
           </div>
 
           <div className="grid sm:grid-cols-2 gap-3">

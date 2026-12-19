@@ -239,6 +239,10 @@ function FamilyPlayerRoot() {
         if (cmd.action === 'next' || cmd.action === 'prev') {
           window.dispatchEvent(new CustomEvent('fp-remote-action', { detail: cmd.action }));
         }
+      } else if (cmd.type === 'game_control') {
+        setTvGalleryOverlay(null);
+        setActiveTab('funhub');
+        window.dispatchEvent(new CustomEvent('fp-tv-game-control', { detail: cmd }));
       }
     });
     return () => {

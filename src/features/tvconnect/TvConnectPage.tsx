@@ -126,6 +126,22 @@ export default function TvConnectPage() {
     setStatus({ ok: true, text: `Opened ${tab.toUpperCase()} on TV` });
   };
 
+  const handleGameControl = async (
+    action: 'launch' | 'roll_dice' | 'up' | 'down' | 'left' | 'right' | 'select',
+    game?: 'chess' | 'board' | 'arcade' | 'brain'
+  ) => {
+    const code = normalizePairCode(inputCode || activeTvCode);
+    if (code.length !== 6) {
+      setStatus({ ok: false, text: 'Connect to a 6-digit TV code first.' });
+      return;
+    }
+    await sendTvCommand(code, { type: 'game_control', game, action, from: userName });
+    setStatus({
+      ok: true,
+      text: game ? `Opened ${game.toUpperCase()} on TV` : `Sent game control "${action.replace('_', ' ')}" to TV`,
+    });
+  };
+
   const handleCastMovie = async (itemId: string) => {
     const code = normalizePairCode(inputCode || activeTvCode);
     const item = vaultItems.find((m) => m.id === itemId);
@@ -414,6 +430,84 @@ export default function TvConnectPage() {
                 >
                   <VolumeX className="w-5 h-5" />
                   Mute
+                </button>
+              </div>
+            </section>
+
+            {/* Fun Hub Game Console & D-Pad for TV */}
+            <section className="rounded-2xl bg-[#16161D] border border-[#272733] p-5 space-y-4">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-extrabold text-[#F4F4F6] flex items-center gap-2">
+                  <Compass className="w-5 h-5 text-[#22C55E]" />
+                  Fun Hub TV Game Console
+                </h2>
+                <span className="text-[11px] font-bold text-[#2dd4bf]">Control TV Games</span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                <button
+                  onClick={() => handleGameControl('launch', 'chess')}
+                  className="min-h-[48px] rounded-xl bg-[#20202A] hover:bg-[#2a2a36] text-[#F4F4F6] text-xs font-extrabold"
+                >
+                  ♟️ Chess on TV
+                </button>
+                <button
+                  onClick={() => handleGameControl('launch', 'board')}
+                  className="min-h-[48px] rounded-xl bg-[#20202A] hover:bg-[#2a2a36] text-[#F4F4F6] text-xs font-extrabold"
+                >
+                  🎲 Ludo / Snakes
+                </button>
+                <button
+                  onClick={() => handleGameControl('launch', 'arcade')}
+                  className="min-h-[48px] rounded-xl bg-[#20202A] hover:bg-[#2a2a36] text-[#F4F4F6] text-xs font-extrabold"
+                >
+                  🕹️ Arcade on TV
+                </button>
+                <button
+                  onClick={() => handleGameControl('launch', 'brain')}
+                  className="min-h-[48px] rounded-xl bg-[#20202A] hover:bg-[#2a2a36] text-[#F4F4F6] text-xs font-extrabold"
+                >
+                  🧠 Brain Games
+                </button>
+              </div>
+              <div className="grid grid-cols-3 gap-2 max-w-[260px] mx-auto pt-1">
+                <div />
+                <button
+                  onClick={() => handleGameControl('up')}
+                  className="min-h-[48px] rounded-xl bg-[#20202A] text-white font-black"
+                >
+                  ↑
+                </button>
+                <div />
+                <button
+                  onClick={() => handleGameControl('left')}
+                  className="min-h-[48px] rounded-xl bg-[#20202A] text-white font-black"
+                >
+                  ←
+                </button>
+                <button
+                  onClick={() => handleGameControl('roll_dice')}
+                  className="min-h-[48px] rounded-xl bg-[#22C55E] text-[#052e16] text-xs font-black"
+                >
+                  🎲 Roll
+                </button>
+                <button
+                  onClick={() => handleGameControl('right')}
+                  className="min-h-[48px] rounded-xl bg-[#20202A] text-white font-black"
+                >
+                  →
+                </button>
+                <div />
+                <button
+                  onClick={() => handleGameControl('down')}
+                  className="min-h-[48px] rounded-xl bg-[#20202A] text-white font-black"
+                >
+                  ↓
+                </button>
+                <button
+                  onClick={() => handleGameControl('select')}
+                  className="min-h-[48px] rounded-xl bg-[#3B82F6] text-white text-xs font-black"
+                >
+                  OK
                 </button>
               </div>
             </section>

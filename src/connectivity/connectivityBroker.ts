@@ -87,7 +87,7 @@ export function setFamilyNodeUrl(url: string): void {
   } catch {}
 }
 
-// Compact store-carry-forward envelope serializer (QR / NFC / USB file exchange)
+// Compact store-carry-forward envelope serializer (QR / NFC / USB file exchange) - JSON
 export function encodePortableTransferBundle(packets: FamilyPacketEnvelope[]): string {
   const safeList = packets.slice(0, 20).map((p) => ({
     ...p,
@@ -98,6 +98,81 @@ export function encodePortableTransferBundle(packets: FamilyPacketEnvelope[]): s
   let bin = '';
   for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
   return `FP-CARRY1:${btoa(bin)}`;
+}
+
+// CBOR encoding/decoding for bandwidth-constrained transports (LoRa, SMS, BLE)
+let cborEncode: ((data: any) => Uint8Array) | null = null;
+let cborDecode: ((bytes: Uint8Array) => any) | null = null;
+
+async function getCbor(): Promise<{ encode: (data: any) => Uint8Array; decode: (bytes: Uint8Array) => any }> {
+  if (cborEncode && cborDecode) return { encode: cborEncode, decode: cborDecode };
+  try {
+    const cbor = await import('cbor2');
+    cborEncode = (data: any) => new Uint8Array(cbor.encode(data));
+    cborDecode = (bytes: Uint8Array) => cbor.decode(bytes);
+    return { encode: cborEncode!, decode: cborDecode! };
+  } catch {
+    // Fallback: JSON-based encoding if CBOR not available
+    cborEncode = (data: any) => new TextEncoder().encode(JSON.stringify(data));
+    cborDecode = (bytes: Uint8Array) => JSON.parse(new TextDecoder().decode(bytes));
+    return { encode: cborEncode!, decode: cborDecode! };
+  }
+}
+
+export async function encodeCborEnvelope(packet: FamilyPacketEnvelope): Promise<string> {
+  const { encode } = await getCbor();
+  // Strip verbose fields for CBOR efficiency
+  const minimal = {
+    pv: 1,
+    pid: packet.packetId,
+    fid: packet.familyId,
+    sdi: packet.senderDeviceId,
+    sn: packet.senderName,
+    t: packet.topic,
+    ca: packet.createdAt,
+    ea: packet.expiresAt,
+    pr: packet.priority,
+    hl: packet.hopLimit,
+    pt: packet.payloadType,
+    ch: packet.contentHash,
+    b: packet.body,
+    s: packet.state,
+    le: packet.lastError,
+    rb: packet.relayedBy,
+  };
+  const bytes = encode(minimal);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return `FP-CBOR1:${btoa(bin)}`;
+}
+
+export async function decodeCborEnvelope(raw: string): Promise<FamilyPacketEnvelope | null> {
+  const trimmed = raw.trim();
+  const b64 = trimmed.startsWith('FP-CBOR1:') ? trimmed.slice('FP-CBOR1:'.length) : trimmed;
+  const bin = atob(b64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  const { decode } = await getCbor();
+  const m = decode(bytes);
+  if (!m || m.pv !== 1) return null;
+  return {
+    protocolVersion: 1,
+    packetId: m.pid,
+    familyId: m.fid,
+    senderDeviceId: m.sdi,
+    senderName: m.sn,
+    topic: m.t,
+    createdAt: m.ca,
+    expiresAt: m.ea,
+    priority: m.pr,
+    hopLimit: m.hl,
+    payloadType: m.pt,
+    contentHash: m.ch,
+    body: m.b,
+    state: m.s,
+    lastError: m.le,
+    relayedBy: m.rb,
+  };
 }
 
 export async function importPortableTransferBundle(
@@ -130,6 +205,7 @@ export async function importPortableTransferBundle(
 export class ConnectivityBroker {
   private cloudSendHandler: ((pkt: FamilyPacketEnvelope) => Promise<boolean>) | null = null;
   private peerSendHandler: ((pkt: FamilyPacketEnvelope) => Promise<boolean>) | null = null;
+  private exponentialBackoffDelay = 1000; // ms, base for exponential backoff
 
   registerCloudHandler(fn: (pkt: FamilyPacketEnvelope) => Promise<boolean>): void {
     this.cloudSendHandler = fn;
@@ -298,62 +374,75 @@ export class ConnectivityBroker {
       return { packet: { ...pkt, state: 'expired' }, state: 'expired' };
     }
 
+    // Exponential backoff helper
+    const backoffWait = (attempt: number): Promise<void> =>
+      new Promise((resolve) => setTimeout(resolve, this.exponentialBackoffDelay * Math.pow(2, attempt)));
+
     // Priority 1: Active LAN / Hotspot Direct Peer channel
     if (this.peerSendHandler) {
-      try {
-        const ok = await this.peerSendHandler(pkt);
-        if (ok) {
-          const updated = await updatePacketDeliveryState(pkt.packetId, 'delivered_device', {
-            relayedBy: 'LAN Peer',
-          });
-          return {
-            packet: updated || pkt,
-            state: 'delivered_device',
-            usedTransport: 'nearby-wifi',
-          };
-        }
-      } catch {}
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          await backoffWait(attempt);
+          const okActual = await this.peerSendHandler(pkt);
+          if (okActual) {
+            const updated = await updatePacketDeliveryState(pkt.packetId, 'delivered_device', {
+              relayedBy: 'LAN Peer',
+            });
+            return {
+              packet: updated || pkt,
+              state: 'delivered_device',
+              usedTransport: 'nearby-wifi',
+            };
+          }
+        } catch {}
+      }
     }
 
     // Priority 2: Configured Local FamilyNode LAN server (if online WAN is down)
     const nodeUrl = getFamilyNodeUrl();
     if (nodeUrl) {
-      try {
-        const res = await fetch(`${nodeUrl}/packets`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(pkt),
-          signal: AbortSignal.timeout(2500),
-        });
-        if (res.ok) {
-          const updated = await updatePacketDeliveryState(pkt.packetId, 'relayed', {
-            relayedBy: 'FamilyNode',
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          await backoffWait(attempt);
+          const res = await fetch(`${nodeUrl}/packets`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(pkt),
+            signal: AbortSignal.timeout(2500),
           });
-          return {
-            packet: updated || pkt,
-            state: 'relayed',
-            usedTransport: 'local-family-node',
-          };
-        }
-      } catch {}
+          if (res.ok) {
+            const updated = await updatePacketDeliveryState(pkt.packetId, 'relayed', {
+              relayedBy: 'FamilyNode',
+            });
+            return {
+              packet: updated || pkt,
+              state: 'relayed',
+              usedTransport: 'local-family-node',
+            };
+          }
+        } catch {}
+      }
     }
 
     // Priority 3: Internet / Satellite IP Cloud Relay (relayed until recipient acknowledges)
     const online = typeof navigator !== 'undefined' ? navigator.onLine : false;
     if (online && this.cloudSendHandler) {
-      try {
-        const ok = await this.cloudSendHandler(pkt);
-        if (ok) {
-          const updated = await updatePacketDeliveryState(pkt.packetId, 'relayed', {
-            relayedBy: getSatelliteIpMode() ? 'Satellite IP' : 'Cloud Relay',
-          });
-          return {
-            packet: updated || pkt,
-            state: 'relayed',
-            usedTransport: getSatelliteIpMode() ? 'satellite-ip' : 'internet-ip',
-          };
-        }
-      } catch {}
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          await backoffWait(attempt);
+          const ok = await this.cloudSendHandler(pkt);
+          if (ok) {
+            const updated = await updatePacketDeliveryState(pkt.packetId, 'relayed', {
+              relayedBy: getSatelliteIpMode() ? 'Satellite IP' : 'Cloud Relay',
+            });
+            return {
+              packet: updated || pkt,
+              state: 'relayed',
+              usedTransport: getSatelliteIpMode() ? 'satellite-ip' : 'internet-ip',
+            };
+          }
+        } catch {}
+      }
     }
 
     // Offline / no route: cleanly stay queued on local durable database

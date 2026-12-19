@@ -599,9 +599,9 @@ export default function ChatPage() {
                     {msg.shared_media && (
                       <button
                         onClick={() => handleOpenSharedCard(msg.shared_media!)}
-                        className="w-full text-left mb-2 rounded-xl bg-[#0B0B0F] border border-[#272733] hover:border-[#E50914] p-3 flex items-center gap-3 transition-colors"
+                        className="w-full max-w-[260px] sm:max-w-[300px] text-left mb-1.5 rounded-xl bg-[#0B0B0F]/90 border border-[#272733] hover:border-[#10B981] p-2.5 flex items-center gap-2.5 transition-colors overflow-hidden"
                       >
-                        <div className="w-12 h-12 rounded-xl bg-[#E50914]/15 text-[#E50914] flex items-center justify-center flex-shrink-0">
+                        <div className="w-10 h-10 rounded-lg bg-[#E50914]/15 text-[#E50914] flex items-center justify-center flex-shrink-0">
                           {msg.shared_media.kind === 'tv' ? (
                             <Tv className="w-6 h-6 text-[#3B82F6]" />
                           ) : msg.shared_media.kind === 'hub' ? (

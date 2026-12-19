@@ -86,14 +86,16 @@ export function parseRssXml(
         node.querySelector('link')?.getAttribute('href') ||
         node.querySelector('link')?.textContent?.trim() ||
         'https://news.google.com';
-      const desc = stripHtml(
-        node.querySelector('description, summary, content')?.textContent || ''
-      );
+      const rawHtmlDesc =
+        node.querySelector('description, summary, content')?.textContent || '';
+      const desc = stripHtml(rawHtmlDesc);
       const pubDate =
         node.querySelector('pubDate, published, updated')?.textContent?.trim() ||
         new Date().toISOString();
       const mediaContent =
-        node.querySelector('media\\:content, content, enclosure')?.getAttribute('url') || '';
+        node.querySelector('media\\:content, media\\:thumbnail, content, enclosure')?.getAttribute('url') ||
+        rawHtmlDesc.match(/<img[^>]+src=["'](https?:\/\/[^"']+)["']/i)?.[1] ||
+        '';
       const safeImage = /^https?:\/\//i.test(mediaContent) ? mediaContent : undefined;
 
       return {

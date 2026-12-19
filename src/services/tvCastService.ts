@@ -20,7 +20,13 @@ export type TvRemoteCommand =
       tab: 'home' | 'livetv' | 'youtube' | 'shorts' | 'chat' | 'funhub' | 'hub' | 'vault' | 'map';
       from: string;
     }
-  | { type: 'remote'; action: 'play_pause' | 'mute' | 'next' | 'prev' | 'back' | 'home'; from: string };
+  | { type: 'remote'; action: 'play_pause' | 'mute' | 'next' | 'prev' | 'back' | 'home'; from: string }
+  | {
+      type: 'game_control';
+      game?: 'chess' | 'board' | 'arcade' | 'brain';
+      action: 'launch' | 'roll_dice' | 'up' | 'down' | 'left' | 'right' | 'select';
+      from: string;
+    };
 
 const TV_CODE_KEY = 'fp_tv_display_code';
 

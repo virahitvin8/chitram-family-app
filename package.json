@@ -61,6 +61,7 @@
     "@vidstack/react": "^1.15.7",
     "boardgame.io": "^0.50.2",
     "canvas-confetti": "1.9.4",
+    "cbor2": "^2.4.2",
     "chess.js": "^1.4.0",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",

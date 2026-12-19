@@ -187,6 +187,15 @@ export async function joinFamilyRoomByInvite(input: {
     .eq('id', roomId)
     .maybeSingle();
 
+  const { count: memberCount } = await supabase
+    .from('room_members')
+    .select('user_id', { count: 'exact', head: true })
+    .eq('room_id', roomId);
+
+  if (typeof memberCount === 'number' && memberCount > 20) {
+    throw new Error('This family room already reached the maximum of 20 members.');
+  }
+
   const joined: UserFamilyRoom = {
     id: String(roomId),
     name: String(roomRow?.name || 'Family Room'),
@@ -197,6 +206,25 @@ export async function joinFamilyRoomByInvite(input: {
   };
   setStoredActiveRoom(joined);
   return joined;
+}
+
+export async function renameFamilyRoom(roomId: string, newName: string): Promise<UserFamilyRoom | null> {
+  const clean = newName.trim();
+  if (!clean) return null;
+  if (!roomId.startsWith('local_')) {
+    const { error } = await supabase
+      .from('family_rooms')
+      .update({ name: clean })
+      .eq('id', roomId);
+    if (error) throw new Error(error.message);
+  }
+  const cur = getStoredActiveRoom();
+  if (cur && cur.id === roomId) {
+    const updated = { ...cur, name: clean };
+    setStoredActiveRoom(updated);
+    return updated;
+  }
+  return null;
 }
 
 export async function generateScopedInviteCode(roomId: string, maxUses = 15, daysValid = 14): Promise<string> {

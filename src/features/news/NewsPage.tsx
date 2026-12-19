@@ -230,12 +230,25 @@ export default function NewsPage() {
             {items.map((item, idx) => (
               <SwiperSlide key={item.id} className="p-4 sm:p-6 flex flex-col justify-between">
                 <div className="flex-1 flex flex-col justify-between rounded-2xl bg-[#0c291b]/90 border border-[#3f7e52] p-5 sm:p-7 overflow-y-auto space-y-4">
-                  {item.imageUrl && (
+                  {item.imageUrl ? (
                     <img
                       src={item.imageUrl}
                       alt={item.title}
                       className="w-full max-h-52 object-cover rounded-2xl bg-black/40"
+                      onError={(e) => {
+                        (e.currentTarget as HTMLImageElement).style.display = 'none';
+                      }}
                     />
+                  ) : (
+                    <div className="w-full h-24 rounded-2xl bg-gradient-to-br from-[#0e4a67] via-[#0d6c6e] to-[#0f6b47] border border-[#2dd4bf]/30 px-4 flex items-center justify-between">
+                      <div>
+                        <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#2dd4bf]">
+                          {item.category}
+                        </p>
+                        <p className="text-sm font-black text-white">{item.sourceName}</p>
+                      </div>
+                      <span className="text-2xl select-none" aria-hidden="true">📰</span>
+                    </div>
                   )}
 
                   <div className="space-y-3">

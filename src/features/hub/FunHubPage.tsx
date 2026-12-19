@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { BookOpen, Dices, Gamepad2, Image, Crown, Sparkles, Volume2, X, Brain } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { BookOpen, Dices, Gamepad2, Image, Crown, Sparkles, Volume2, VolumeX, X, Brain } from 'lucide-react';
+import { isGameSoundEnabled, setGameSoundEnabled } from '../../services/gameSoundService';
 import ChessGame from './games/ChessGame';
 import PhotoJigsawGame from './games/PhotoJigsawGame';
 import BoardGamesRoom from './games/BoardGamesRoom';
@@ -23,9 +24,21 @@ type HubSection = 'chess' | 'jigsaw' | 'board' | 'arcade' | 'brain' | 'stories' 
 
 export default function FunHubPage() {
   const [section, setSection] = useState<HubSection>('chess');
+  const [soundOn, setSoundOn] = useState<boolean>(() => isGameSoundEnabled());
   const [arcadeChoice, setArcadeChoice] = useState<'ttt' | 'bubble' | 'fruit' | 'memory'>('ttt');
   const [storyFilter, setStoryFilter] = useState<'All' | StoryCategory>('All');
   const [readingStory, setReadingStory] = useState<StoryEntry | null>(null);
+
+  useEffect(() => {
+    const onTvGameControl = (e: Event) => {
+      const detail = (e as CustomEvent<{ game?: HubSection; action?: string }>).detail;
+      if (detail?.game) {
+        setSection(detail.game);
+      }
+    };
+    window.addEventListener('fp-tv-game-control', onTvGameControl);
+    return () => window.removeEventListener('fp-tv-game-control', onTvGameControl);
+  }, []);
 
   const speakStory = (story: StoryEntry) => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
@@ -50,14 +63,31 @@ export default function FunHubPage() {
   return (
     <div className="space-y-6 pb-8">
       <WavePanel compact>
-        <div>
-          <h1 className="text-2xl font-extrabold flex items-center gap-2.5">
-            <Gamepad2 className="w-7 h-7 text-[#fbbf24]" />
-            Fun Hub — Real Family Games &amp; Classics
-          </h1>
-          <p className="text-xs text-[#dcfce7] mt-0.5">
-            chess.js legal chess + Bot • Custom Selfie Jigsaw • Ludo &amp; Snakes Rooms • Ramayanam, Mahabharatam &amp; Gita
-          </p>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h1 className="text-2xl font-extrabold flex items-center gap-2.5">
+              <Gamepad2 className="w-7 h-7 text-[#fbbf24]" />
+              Fun Hub — Real Family Games &amp; Classics
+            </h1>
+            <p className="text-xs text-[#dcfce7] mt-0.5">
+              chess.js legal chess + Bot • Custom Selfie Jigsaw • Ludo &amp; Snakes Rooms • Ramayanam, Mahabharatam &amp; Gita
+            </p>
+          </div>
+          <button
+            onClick={() => {
+              const next = !soundOn;
+              setSoundOn(next);
+              setGameSoundEnabled(next);
+            }}
+            className={`min-h-[42px] px-3.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 border ${
+              soundOn
+                ? 'bg-[#22C55E] text-[#052e16] border-[#4ade80]'
+                : 'bg-[#071e30]/80 text-[#bae6fd] border-[#1d6f8a]'
+            }`}
+          >
+            {soundOn ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+            {soundOn ? 'Sound ON' : 'Sound OFF'}
+          </button>
         </div>
       </WavePanel>
 

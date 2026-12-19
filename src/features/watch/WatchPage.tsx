@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, Download, Share2, BookmarkPlus, Play, Info, RotateCcw } from 'lucide-react';
+import { ArrowLeft, Download, Share2, BookmarkPlus, Play, Pause, Info, RotateCcw } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
 import {
   fetchVaultItems,
@@ -35,6 +35,33 @@ export default function WatchPage() {
   const [downloading, setDownloading] = useState(false);
   const [resumeDismissed, setResumeDismissed] = useState(false);
   const [chosenStartTime, setChosenStartTime] = useState(0);
+  const [isWatching, setIsWatching] = useState(false);
+
+  useEffect(() => {
+    const attach = () => {
+      const video = document.querySelector('video');
+      if (!video) return undefined;
+      setIsWatching(!video.paused && !video.ended);
+      const onPlay = () => setIsWatching(true);
+      const onPause = () => setIsWatching(false);
+      video.addEventListener('play', onPlay);
+      video.addEventListener('pause', onPause);
+      video.addEventListener('ended', onPause);
+      return () => {
+        video.removeEventListener('play', onPlay);
+        video.removeEventListener('pause', onPause);
+        video.removeEventListener('ended', onPause);
+      };
+    };
+    let cleanup = attach();
+    const timer = cleanup ? undefined : window.setTimeout(() => {
+      cleanup = attach();
+    }, 350);
+    return () => {
+      if (timer) window.clearTimeout(timer);
+      cleanup?.();
+    };
+  }, [activeWatchItem?.id]);
 
   const savedSec = useMemo(() => {
     if (!activeWatchItem) return 0;
@@ -88,8 +115,14 @@ export default function WatchPage() {
   };
 
   const handleWatch = () => {
+    const video = document.querySelector('video');
+    if (video && !video.paused && !video.ended) {
+      video.pause();
+      setIsWatching(false);
+      return;
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
-    document.querySelector('video')?.play().catch(() => {});
+    video?.play().then(() => setIsWatching(true)).catch(() => {});
   };
 
   const handleSaveToVault = async () => {
@@ -180,8 +213,8 @@ export default function WatchPage() {
             onClick={handleWatch}
             className="min-h-[56px] px-5 rounded-2xl bg-[#E50914] text-white font-bold flex items-center gap-2"
           >
-            <Play className="w-5 h-5 fill-current" />
-            Watch
+            {isWatching ? <Pause className="w-5 h-5 fill-current" /> : <Play className="w-5 h-5 fill-current" />}
+            {isWatching ? 'Pause' : 'Watch'}
           </button>
 
           <button

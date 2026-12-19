@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import type { Swiper as SwiperInstance } from 'swiper';
@@ -10,7 +10,6 @@ import {
   Film,
   PlaySquare,
   Sparkles,
-  ExternalLink,
   Share2,
   ChevronDown,
   ChevronUp,
@@ -18,12 +17,10 @@ import {
   Settings2,
   Heart,
   RefreshCw,
-  ArrowDown,
 } from 'lucide-react';
 import { loadCuratedFamilyFeeds, searchYouTube } from '../../services/youtubeService';
 import { DEFAULT_FOLLOWED_CHANNELS, type FollowedChannelCategory } from '../../data/followedChannels';
 import { normalizeMediaLink } from '../../services/linkNormalizer';
-import { openExternalHttpUrl } from '../../services/nativeBridge';
 import { useAppStore } from '../../store/useAppStore';
 import { useProfileStore } from '../../store/useProfileStore';
 import VideoCard from '../../components/cards/VideoCard';
@@ -56,17 +53,47 @@ const YT_SECTIONS: ('All' | FollowedChannelCategory)[] = [
 export default function YouTubePage() {
   const { activeBracket } = useProfileStore();
   const { openWatchItem, shareToChat } = useAppStore();
-  const [kind, setKind] = useState<'video' | 'short'>('video');
+  const [kind, setKind] = useState<'video' | 'short'>(() => {
+    try {
+      return localStorage.getItem('fp_yt_kind_v1') === 'short' ? 'short' : 'video';
+    } catch {
+      return 'video';
+    }
+  });
   const [query, setQuery] = useState('');
   const [submittedQuery, setSubmittedQuery] = useState('');
   const [showPasteUtility, setShowPasteUtility] = useState(false);
   const [pasteUrl, setPasteUrl] = useState('');
   const [pasteError, setPasteError] = useState('');
-  const [selectedSection, setSelectedSection] = useState<'All' | FollowedChannelCategory>('All');
+  const [selectedSection, setSelectedSection] = useState<'All' | FollowedChannelCategory>(() => {
+    try {
+      return (localStorage.getItem('fp_yt_section_v1') as 'All' | FollowedChannelCategory) || 'All';
+    } catch {
+      return 'All';
+    }
+  });
   const [selectedChannel, setSelectedChannel] = useState<string>('ALL');
-  const [shortSlideIndex, setShortSlideIndex] = useState(0);
+  const [shortSlideIndex, setShortSlideIndex] = useState(() => {
+    try {
+      const saved = Number(localStorage.getItem('fp_yt_short_idx_v1') || '0');
+      return Number.isFinite(saved) && saved >= 0 ? saved : 0;
+    } catch {
+      return 0;
+    }
+  });
   const [shortsGearOpen, setShortsGearOpen] = useState(false);
   const shortsSwiperRef = useRef<SwiperInstance | null>(null);
+  const swipeTouchStartY = useRef<number | null>(null);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('fp_yt_kind_v1', kind);
+      localStorage.setItem('fp_yt_section_v1', selectedSection);
+      localStorage.setItem('fp_yt_short_idx_v1', String(shortSlideIndex));
+    } catch {
+      // ignore storage errors
+    }
+  }, [kind, selectedSection, shortSlideIndex]);
   const [likedIds, setLikedIds] = useState<string[]>(() => {
     try {
       return JSON.parse(localStorage.getItem('fp_yt_liked_ids_v1') || '[]');
@@ -176,8 +203,12 @@ export default function YouTubePage() {
       return bLiked - aLiked;
     });
     if (kind === 'short') {
-      const shortsOnly = prioritized.filter((it) => it.sourceType === 'youtube_short');
-      return shortsOnly.length > 0 ? shortsOnly : prioritized.slice(0, 20);
+      const shortsOnly = prioritized.filter(
+        (it) => it.sourceType === 'youtube_short' || /#?shorts?\b/i.test(it.title || '')
+      );
+      if (shortsOnly.length > 0) return shortsOnly;
+      // Keep Shorts feed distinct from Long Videos by taking the tail pool in reverse order
+      return [...prioritized].reverse().slice(0, 20);
     }
     return prioritized;
   }, [submittedQuery, ytResponse, curatedItems, selectedChannel, kind, likedChannels]);
@@ -443,14 +474,51 @@ export default function YouTubePage() {
                 ))}
               </div>
               <p className="text-[11px] text-[#bae6fd]">
-                If any studio channel blocks embedded playback (e.g., ETPL), tap <strong>YT App</strong> to open directly.
+                Swipe up or down along the screen edges to jump between Shorts automatically.
               </p>
             </div>
           )}
 
+          {/* Vertical touch-capture rails so swipes work reliably over YouTube iframes */}
+          <div
+            className="absolute left-0 top-16 bottom-16 w-9 z-20 touch-pan-y"
+            onTouchStart={(e) => {
+              swipeTouchStartY.current = e.touches[0]?.clientY ?? null;
+            }}
+            onTouchEnd={(e) => {
+              const startY = swipeTouchStartY.current;
+              const endY = e.changedTouches[0]?.clientY;
+              swipeTouchStartY.current = null;
+              if (startY == null || endY == null) return;
+              const deltaY = endY - startY;
+              if (deltaY < -36) shortsSwiperRef.current?.slideNext();
+              else if (deltaY > 36) shortsSwiperRef.current?.slidePrev();
+            }}
+          />
+          <div
+            className="absolute right-0 top-16 bottom-28 w-10 z-20 touch-pan-y flex items-center justify-center"
+            onTouchStart={(e) => {
+              swipeTouchStartY.current = e.touches[0]?.clientY ?? null;
+            }}
+            onTouchEnd={(e) => {
+              const startY = swipeTouchStartY.current;
+              const endY = e.changedTouches[0]?.clientY;
+              swipeTouchStartY.current = null;
+              if (startY == null || endY == null) return;
+              const deltaY = endY - startY;
+              if (deltaY < -36) shortsSwiperRef.current?.slideNext();
+              else if (deltaY > 36) shortsSwiperRef.current?.slidePrev();
+            }}
+          >
+            <span className="px-1.5 py-2 rounded-full bg-[#071e30]/75 border border-[#1d6f8a]/60 text-[10px] font-bold text-[#2dd4bf] animate-bounce select-none [writing-mode:vertical-rl]">
+              Swipe ↑↓
+            </span>
+          </div>
+
           <Swiper
             direction="vertical"
             touchStartPreventDefault={false}
+            initialSlide={Math.min(shortSlideIndex, Math.max(0, baseItems.length - 1))}
             onSwiper={(sw) => {
               shortsSwiperRef.current = sw;
             }}
@@ -462,7 +530,7 @@ export default function YouTubePage() {
                 <div className="w-full h-full flex items-center justify-center bg-black relative">
                   {idx === shortSlideIndex && item.externalId ? (
                     <iframe
-                      src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(item.externalId)}?rel=0&playsinline=1&modestbranding=1`}
+                      src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(item.externalId)}?autoplay=1&rel=0&playsinline=1&modestbranding=1`}
                       title={item.title}
                       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                       allowFullScreen
@@ -493,20 +561,6 @@ export default function YouTubePage() {
                     >
                       <Heart className="w-4 h-4" />
                       {likedIds.includes(item.id) ? 'Liked' : 'Like'}
-                    </button>
-                    <button
-                      onClick={() => shortsSwiperRef.current?.slideNext()}
-                      className="min-h-[44px] px-3.5 rounded-xl bg-[#22C55E] text-white text-xs font-extrabold flex items-center justify-center gap-1"
-                    >
-                      <ArrowDown className="w-4 h-4" />
-                      Next
-                    </button>
-                    <button
-                      onClick={() => openExternalHttpUrl(item.sourceUrl)}
-                      className="min-h-[44px] px-3.5 rounded-xl bg-[#071e30]/90 border border-[#1d6f8a] text-white text-xs font-bold flex items-center gap-1"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      YT App
                     </button>
                     <button
                       onClick={() =>

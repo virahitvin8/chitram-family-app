@@ -1,7 +1,7 @@
 {
-  "appVersion": "3.5.0",
+  "appVersion": "3.6.0",
   "nativeVersionCode": 4,
   "minNativeVersionCode": 4,
-  "iosBuildNumber": "12",
+  "iosBuildNumber": "13",
   "otaChannel": "production"
 }
