@@ -25,6 +25,7 @@ type HubSection = 'chess' | 'jigsaw' | 'board' | 'arcade' | 'brain' | 'stories' 
 export default function FunHubPage() {
   const [section, setSection] = useState<HubSection>('chess');
   const [soundOn, setSoundOn] = useState<boolean>(() => isGameSoundEnabled());
+  const [hubLang, setHubLang] = useState<'en' | 'te'>('en');
   const [arcadeChoice, setArcadeChoice] = useState<'ttt' | 'bubble' | 'fruit' | 'memory'>('ttt');
   const [storyFilter, setStoryFilter] = useState<'All' | StoryCategory>('All');
   const [readingStory, setReadingStory] = useState<StoryEntry | null>(null);
@@ -51,13 +52,13 @@ export default function FunHubPage() {
   };
 
   const tabs: { id: HubSection; label: string; icon: typeof Crown }[] = [
-    { id: 'chess', label: 'Chess (Bot & 1v1)', icon: Crown },
-    { id: 'jigsaw', label: 'Photo / Selfie Jigsaw', icon: Image },
-    { id: 'board', label: 'Ludo & Snakes', icon: Dices },
-    { id: 'arcade', label: 'Tic-Tac-Toe & Arcade', icon: Gamepad2 },
-    { id: 'brain', label: '2048, Stroop & Trivia', icon: Brain },
-    { id: 'stories', label: 'Stories & Epics', icon: BookOpen },
-    { id: 'facts', label: 'Wisdom & Quotes', icon: Sparkles },
+    { id: 'chess', label: hubLang === 'te' ? 'చెస్ (Bot & 1v1)' : 'Chess (Bot & 1v1)', icon: Crown },
+    { id: 'jigsaw', label: hubLang === 'te' ? 'ఫోటో జిగ్సా' : 'Photo / Selfie Jigsaw', icon: Image },
+    { id: 'board', label: hubLang === 'te' ? 'లూడో & పాములు' : 'Ludo & Snakes', icon: Dices },
+    { id: 'arcade', label: hubLang === 'te' ? 'పజిల్స్ & ఆర్కేడ్' : 'Puzzles & Arcade', icon: Gamepad2 },
+    { id: 'brain', label: hubLang === 'te' ? 'సుడోకు, గణితం & GK' : 'Sudoku, Math & GK', icon: Brain },
+    { id: 'stories', label: hubLang === 'te' ? 'కథలు & ఇతిహాసాలు' : 'Stories & Epics', icon: BookOpen },
+    { id: 'facts', label: hubLang === 'te' ? 'సూక్తులు' : 'Wisdom & Quotes', icon: Sparkles },
   ];
 
   return (
@@ -73,21 +74,29 @@ export default function FunHubPage() {
               chess.js legal chess + Bot • Custom Selfie Jigsaw • Ludo &amp; Snakes Rooms • Ramayanam, Mahabharatam &amp; Gita
             </p>
           </div>
-          <button
-            onClick={() => {
-              const next = !soundOn;
-              setSoundOn(next);
-              setGameSoundEnabled(next);
-            }}
-            className={`min-h-[42px] px-3.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 border ${
-              soundOn
-                ? 'bg-[#22C55E] text-[#052e16] border-[#4ade80]'
-                : 'bg-[#071e30]/80 text-[#bae6fd] border-[#1d6f8a]'
-            }`}
-          >
-            {soundOn ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
-            {soundOn ? 'Sound ON' : 'Sound OFF'}
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => setHubLang((l) => (l === 'en' ? 'te' : 'en'))}
+              className="min-h-[42px] px-3.5 rounded-xl text-xs font-extrabold border bg-[#071e30]/90 text-[#2dd4bf] border-[#1d6f8a]"
+            >
+              {hubLang === 'te' ? 'తెలుగు • EN' : 'EN • తెలుగు'}
+            </button>
+            <button
+              onClick={() => {
+                const next = !soundOn;
+                setSoundOn(next);
+                setGameSoundEnabled(next);
+              }}
+              className={`min-h-[42px] px-3.5 rounded-xl text-xs font-extrabold flex items-center gap-1.5 border ${
+                soundOn
+                  ? 'bg-[#22C55E] text-[#052e16] border-[#4ade80]'
+                  : 'bg-[#071e30]/80 text-[#bae6fd] border-[#1d6f8a]'
+              }`}
+            >
+              {soundOn ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+              {soundOn ? 'Sound ON' : 'Sound OFF'}
+            </button>
+          </div>
         </div>
       </WavePanel>
 
@@ -146,7 +155,7 @@ export default function FunHubPage() {
           </div>
         )}
 
-        {section === 'brain' && <BrainGamesHub />}
+        {section === 'brain' && <BrainGamesHub lang={hubLang} />}
 
         {section === 'stories' && (
           <div className="space-y-4">
