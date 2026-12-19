@@ -30,16 +30,22 @@ jobs:
       - name: Read Unified Version Metadata
         id: meta
         run: |
-          BASE_VER=$(node -e "console.log(require('./src/app/version.json').appVersion)")
-          BASE_CODE=$(node -e "console.log(require('./src/app/version.json').nativeVersionCode)")
-          MIN_NATIVE=$(node -e "console.log(require('./src/app/version.json').minNativeVersionCode)")
-          FULL_VER="${BASE_VER}-r${{ github.run_number }}"
-          # Semver-clean version aligned with monotonic CI patch or native version
-          SEM_VER="3.1.${{ github.run_number }}"
-          NATIVE_CODE=$(( BASE_CODE + github.run_number ))
-          echo "version=$SEM_VER" >> $GITHUB_OUTPUT
-          echo "native_code=$NATIVE_CODE" >> $GITHUB_OUTPUT
-          echo "min_native_code=$MIN_NATIVE" >> $GITHUB_OUTPUT
+          set -euo pipefail
+          node -e '
+            const fs = require("fs");
+            const meta = JSON.parse(fs.readFileSync("./src/app/version.json", "utf8"));
+            const runNumber = Number(${{ github.run_number }});
+            const semVer = "3.1." + runNumber;
+            const nativeCode = Number(meta.nativeVersionCode) + runNumber;
+            const minNativeCode = Number(meta.minNativeVersionCode);
+            const lines = [
+              "version=" + semVer,
+              "native_code=" + nativeCode,
+              "min_native_code=" + minNativeCode,
+            ];
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, lines.join("\n") + "\n");
+            console.log(lines.join("\n"));
+          '
 
       - name: Run Unit Tests, Typecheck & Build Web App (Vite)
         env:

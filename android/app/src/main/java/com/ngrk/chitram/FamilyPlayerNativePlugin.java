@@ -179,7 +179,8 @@ public class FamilyPlayerNativePlugin extends Plugin {
     public void playNativeVideo(PluginCall call) {
         String url = call.getString("url");
         String title = call.getString("title", "FamilyPlayer");
-        long startMs = call.getLong("startPositionMs", 0L);
+        Long boxedStart = call.getLong("startPositionMs", 0L);
+        long startMs = boxedStart != null ? boxedStart : 0L;
 
         if (!isAllowedHttpUrl(url)) {
             call.reject("Only valid http:// or https:// stream URLs are supported.");
