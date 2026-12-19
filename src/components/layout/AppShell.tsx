@@ -1,4 +1,6 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { Smartphone } from 'lucide-react';
 import {
   Home,
   Tv,
@@ -26,7 +28,9 @@ interface AppShellProps {
 
 export default function AppShell({ children, unreadChatCount }: AppShellProps) {
   const { activeTab, setActiveTab, lang, activeRoomName } = useAppStore();
+  const [installMenuOpen, setInstallMenuOpen] = useState(false);
   const t = UI_STRINGS[lang];
+  const isWebDemo = !Capacitor.isNativePlatform();
 
   const navItems: { id: AppTab; label: string; icon: typeof Home; badge?: number }[] = [
     { id: 'home', label: t.home, icon: Home },
@@ -227,6 +231,44 @@ export default function AppShell({ children, unreadChatCount }: AppShellProps) {
             </button>
           </div>
         </header>
+
+        {isWebDemo && (
+          <div className="fixed top-3 right-3 z-40 hidden md:block">
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setInstallMenuOpen((o) => !o)}
+                className="min-h-[40px] px-3.5 rounded-xl bg-[#22C55E] text-[#052e16] text-xs font-extrabold flex items-center gap-1.5 shadow-lg border border-[#4ade80]"
+              >
+                <Smartphone className="w-4 h-4" />
+                Install App
+              </button>
+              {installMenuOpen && (
+                <div className="absolute right-0 mt-2 w-60 rounded-2xl fp-glass-green border-[#4ade80] p-3 shadow-2xl space-y-2">
+                  <p className="text-[11px] font-bold text-[#cbead5]">
+                    Install FamilyPlayer on your device:
+                  </p>
+                  <a
+                    href="https://github.com/virahitvin8/chitram-family-app/releases/latest/download/FamilyPlayer.apk"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-[#22C55E] text-[#052e16] text-xs font-extrabold flex items-center justify-center"
+                  >
+                    Android APK (Signed)
+                  </a>
+                  <a
+                    href="https://github.com/virahitvin8/chitram-family-app/releases/latest/download/FamilyPlayer-iOS-Unsigned.ipa"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full min-h-[40px] px-3 rounded-xl bg-[#0ea5e9] text-white text-xs font-extrabold flex items-center justify-center"
+                  >
+                    iOS / macOS IPA
+                  </a>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         <main className="flex-1 p-4 md:p-6 pb-24 md:pb-6 max-w-7xl w-full mx-auto">
           {children}

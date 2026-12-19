@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { QueryClientProvider, useQueryClient } from '@tanstack/react-query';
+import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { MessageCircle, Download, X, Megaphone } from 'lucide-react';
 import { queryClient } from '../lib/queryClient';
@@ -426,70 +427,96 @@ function FamilyPlayerRoot() {
         </div>
       )}
 
-      {/* OTA Update Banner */}
+      {/* OTA Update Banner (Native: In-App OTA/APK; Web PWA: Refresh-only prompt) */}
       {otaBanner && (
         <div className="fixed top-4 right-4 z-50 max-w-sm rounded-2xl fp-glass-green border-[#4ade80] p-4 shadow-2xl flex items-start gap-3">
           <Download className="w-5 h-5 text-[#4ade80] flex-shrink-0 mt-0.5" />
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-extrabold text-white">
-              {otaBanner.requiresApkInstall
-                ? `APK Upgrade Required (v${otaBanner.latestVersion})`
-                : otaBanner.appliedOta
-                  ? `Updated to v${otaBanner.latestVersion}!`
-                  : `Update Available (v${otaBanner.latestVersion})`}
-            </p>
-            <p className="text-xs text-[#cbead5] mt-0.5">
-              {otaBanner.requiresApkInstall
-                ? 'This release includes native Android Calling permissions & Media3 player updates.'
-                : otaBanner.appliedOta
-                  ? 'New updates applied automatically over the air.'
-                  : 'Install the latest FamilyPlayer update right inside the app.'}
-            </p>
-            {otaError && <p className="text-xs text-[#fb7185] font-semibold mt-1">{otaError}</p>}
-            {otaBanner.requiresApkInstall && otaBanner.apkUrl ? (
-              <a
-                href={otaBanner.apkUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-2 inline-flex min-h-[44px] px-4 py-2 rounded-xl bg-[#F59E0B] text-[#052e16] text-xs font-extrabold items-center"
-              >
-                Download Updated APK
-              </a>
-            ) : (
-              !otaBanner.appliedOta && (
-                <div className="mt-2 flex flex-wrap gap-2">
+            {!Capacitor.isNativePlatform() ? (
+              <>
+                <p className="text-sm font-extrabold text-white">
+                  New Version Ready (v{otaBanner.latestVersion})
+                </p>
+                <p className="text-xs text-[#cbead5] mt-0.5">
+                  Refresh this page to load the latest FamilyPlayer updates.
+                </p>
+                <div className="mt-2">
                   <button
                     type="button"
                     disabled={updatingOta}
                     onClick={async () => {
                       setUpdatingOta(true);
-                      setOtaError('');
-                      const res = await applyInAppOtaAndReload(
-                        otaBanner.bundleUrl || '',
-                        otaBanner.latestVersion,
-                        otaBanner.sha256
-                      );
-                      if (!res.ok) {
-                        setOtaError(res.error || 'Update failed. Please try again.');
-                        setUpdatingOta(false);
-                      }
+                      await applyInAppOtaAndReload('', otaBanner.latestVersion);
                     }}
-                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#22C55E] text-[#052e16] text-xs font-extrabold disabled:opacity-60"
+                    className="min-h-[40px] px-4 py-2 rounded-xl bg-[#22C55E] text-[#052e16] text-xs font-extrabold disabled:opacity-60"
                   >
-                    {updatingOta ? 'Updating & Reloading...' : 'Update & Reload Now'}
+                    {updatingOta ? 'Refreshing...' : 'Refresh Now'}
                   </button>
-                  {otaError && otaBanner.apkUrl && (
-                    <a
-                      href={otaBanner.apkUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="min-h-[44px] px-4 py-2 rounded-xl bg-[#F59E0B] text-[#052e16] text-xs font-extrabold inline-flex items-center"
-                    >
-                      Download APK Instead
-                    </a>
-                  )}
                 </div>
-              )
+              </>
+            ) : (
+              <>
+                <p className="text-sm font-extrabold text-white">
+                  {otaBanner.requiresApkInstall
+                    ? `APK Upgrade Required (v${otaBanner.latestVersion})`
+                    : otaBanner.appliedOta
+                      ? `Updated to v${otaBanner.latestVersion}!`
+                      : `Update Available (v${otaBanner.latestVersion})`}
+                </p>
+                <p className="text-xs text-[#cbead5] mt-0.5">
+                  {otaBanner.requiresApkInstall
+                    ? 'This release includes native Android Calling permissions & Media3 player updates.'
+                    : otaBanner.appliedOta
+                      ? 'New updates applied automatically over the air.'
+                      : 'Install the latest FamilyPlayer update right inside the app.'}
+                </p>
+                {otaError && <p className="text-xs text-[#fb7185] font-semibold mt-1">{otaError}</p>}
+                {otaBanner.requiresApkInstall && otaBanner.apkUrl ? (
+                  <a
+                    href={otaBanner.apkUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-2 inline-flex min-h-[44px] px-4 py-2 rounded-xl bg-[#F59E0B] text-[#052e16] text-xs font-extrabold items-center"
+                  >
+                    Download Updated APK
+                  </a>
+                ) : (
+                  !otaBanner.appliedOta && (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        disabled={updatingOta}
+                        onClick={async () => {
+                          setUpdatingOta(true);
+                          setOtaError('');
+                          const res = await applyInAppOtaAndReload(
+                            otaBanner.bundleUrl || '',
+                            otaBanner.latestVersion,
+                            otaBanner.sha256
+                          );
+                          if (!res.ok) {
+                            setOtaError(res.error || 'Update failed. Please try again.');
+                            setUpdatingOta(false);
+                          }
+                        }}
+                        className="min-h-[44px] px-4 py-2 rounded-xl bg-[#22C55E] text-[#052e16] text-xs font-extrabold disabled:opacity-60"
+                      >
+                        {updatingOta ? 'Updating & Reloading...' : 'Update & Reload Now'}
+                      </button>
+                      {otaError && otaBanner.apkUrl && (
+                        <a
+                          href={otaBanner.apkUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="min-h-[44px] px-4 py-2 rounded-xl bg-[#F59E0B] text-[#052e16] text-xs font-extrabold inline-flex items-center"
+                        >
+                          Download APK Instead
+                        </a>
+                      )}
+                    </div>
+                  )
+                )}
+              </>
             )}
           </div>
           <button

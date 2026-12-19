@@ -6,9 +6,6 @@ import { getStoredActiveRoom, logFamilyActivity } from './familyRoomService';
 const LOCAL_VAULT_KEY = 'fp_vault_items_v2';
 const LOCAL_PROGRESS_KEY = 'fp_watch_progress_v1';
 
-// Catalogue rule: retain only authorized ENE REPEAT fallback; remove legacy sample items
-const APPROVED_LEGACY_MOVIE_TITLES = new Set(['ene repeat', 'e and e repeat']);
-
 export function getActiveRoomCode(): string {
   return getStoredActiveRoom()?.inviteCode || localStorage.getItem('fp_family_room_code') || '';
 }
@@ -20,10 +17,13 @@ export function setActiveRoomCode(code: string): void {
 export async function fetchVaultItems(): Promise<MediaItem[]> {
   const activeRoom = getStoredActiveRoom();
   const roomId = activeRoom?.id;
+  if (!roomId || roomId.startsWith('local_')) {
+    return [];
+  }
   const uid = await ensureAnonymousAuth();
 
   // 1. Primary path: room-scoped media_items with private vs family visibility enforced by RLS
-  if (roomId && !roomId.startsWith('local_') && uid) {
+  if (uid) {
     try {
       const { data, error } = await supabase
         .from('media_items')
@@ -52,81 +52,18 @@ export async function fetchVaultItems(): Promise<MediaItem[]> {
             addedBy: r.added_by || undefined,
           }));
 
-        // Also fetch approved remaining legacy title (ENE REPEAT) so owner's movie remains accessible during transition
-        const { data: legacyMovies } = await supabase
-          .from('movies')
-          .select('*')
-          .order('uploadedAt', { ascending: false })
-          .limit(20);
-
-        const approvedLegacy = (legacyMovies || [])
-          .filter(
-            (m: any) =>
-              typeof m.videoUrl === 'string' &&
-              m.videoUrl.startsWith('http') &&
-              APPROVED_LEGACY_MOVIE_TITLES.has(String(m.title || '').trim().toLowerCase())
-          )
-          .map((row: any): MediaItem => {
-            let normalized;
-            try {
-              normalized = normalizeMediaLink(row.videoUrl);
-            } catch {
-              normalized = { sourceType: 'direct_video' as const, downloadable: true };
-            }
-            return {
-              id: String(row.id),
-              roomId,
-              visibility: 'family',
-              title: row.title || 'ENE REPEAT',
-              teluguTitle: row.teluguTitle || undefined,
-              sourceType: normalized.sourceType,
-              sourceUrl: row.videoUrl,
-              externalId: normalized.externalId,
-              thumbnailUrl: row.poster || undefined,
-              collection: row.category || row.genre || 'Movies',
-              downloadable: normalized.downloadable,
-              notes: normalized.note,
-              createdAt: row.uploadedAt ? new Date(Number(row.uploadedAt)).toISOString() : undefined,
-            };
-          });
-
-        const merged = [...scopedItems, ...approvedLegacy.filter((a) => !scopedItems.some((s) => s.id === a.id))];
         try {
-          localStorage.setItem(`${LOCAL_VAULT_KEY}_${roomId}`, JSON.stringify(merged));
+          localStorage.setItem(`${LOCAL_VAULT_KEY}_${roomId}`, JSON.stringify(scopedItems));
         } catch {}
-        return merged;
+        return scopedItems;
       }
     } catch {}
   }
 
-  // 2. Fallback: local room store or approved ENE REPEAT row
+  // 2. Offline fallback: room-scoped local cache only
   try {
-    const raw = localStorage.getItem(roomId ? `${LOCAL_VAULT_KEY}_${roomId}` : LOCAL_VAULT_KEY);
+    const raw = localStorage.getItem(`${LOCAL_VAULT_KEY}_${roomId}`);
     if (raw) return JSON.parse(raw) as MediaItem[];
-  } catch {}
-
-  try {
-    const { data } = await supabase.from('movies').select('*').limit(10);
-    if (Array.isArray(data)) {
-      return data
-        .filter((m: any) => APPROVED_LEGACY_MOVIE_TITLES.has(String(m.title || '').trim().toLowerCase()))
-        .map((row: any) => {
-          const normalized = normalizeMediaLink(row.videoUrl);
-          return {
-            id: String(row.id),
-            visibility: 'family' as const,
-            title: row.title || 'ENE REPEAT',
-            teluguTitle: row.teluguTitle || undefined,
-            sourceType: normalized.sourceType,
-            sourceUrl: row.videoUrl,
-            externalId: normalized.externalId,
-            thumbnailUrl: row.poster || undefined,
-            collection: row.category || 'Movies',
-            downloadable: normalized.downloadable,
-            notes: normalized.note,
-          };
-        });
-    }
   } catch {}
 
   return [];

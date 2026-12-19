@@ -1,12 +1,17 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Trash2, Lock, Users, X, Film, Upload, Loader2 } from 'lucide-react';
+import { Plus, Trash2, Lock, Users, X, Film, Upload, Loader2, KeyRound } from 'lucide-react';
 import {
   fetchVaultItems,
   addVaultItem,
   deleteVaultItem,
   uploadVaultVideoFile,
 } from '../../services/vaultService';
+import {
+  isVaultAdminUnlocked,
+  setVaultAdminUnlocked,
+  verifyDevicePin,
+} from '../../lib/adminAuth';
 import { normalizeMediaLink } from '../../services/linkNormalizer';
 import { useAppStore } from '../../store/useAppStore';
 import VideoCard from '../../components/cards/VideoCard';
@@ -17,10 +22,17 @@ const COLLECTIONS = ['All', 'Movies', 'Family', 'Cartoons', 'Learning', 'Telugu'
 
 export default function VaultPage() {
   const queryClient = useQueryClient();
-  const { userName, activeRoomId, activeRoomName, openWatchItem, shareToChat } = useAppStore();
+  const { userName, activeRoomId, activeRoomName, activeRoomRole, openWatchItem, shareToChat } = useAppStore();
   const [scopeTab, setScopeTab] = useState<'all' | 'family' | 'private'>('all');
   const [collection, setCollection] = useState('All');
   const [showAdd, setShowAdd] = useState(false);
+  const [showPinModal, setShowPinModal] = useState(false);
+  const [pinDigits, setPinDigits] = useState('');
+  const [pinError, setPinError] = useState('');
+  const [pinUnlocked, setPinUnlocked] = useState(isVaultAdminUnlocked);
+
+  const isSyncedRoom = Boolean(activeRoomId && !activeRoomId.startsWith('local_'));
+  const canUpload = isSyncedRoom && (activeRoomRole === 'owner' || pinUnlocked);
 
   // Add Link Form
   const [title, setTitle] = useState('');
@@ -126,13 +138,27 @@ export default function VaultPage() {
             </p>
           </div>
 
-          <button
-            onClick={() => setShowAdd(true)}
-            className="min-h-[52px] px-5 py-3 rounded-2xl bg-[#F59E0B] text-[#052e16] font-extrabold flex items-center gap-2 shadow-lg"
-          >
-            <Plus className="w-5 h-5" />
-            Add Movie / Media
-          </button>
+          {canUpload ? (
+            <button
+              onClick={() => setShowAdd(true)}
+              className="min-h-[52px] px-5 py-3 rounded-2xl bg-[#F59E0B] text-[#052e16] font-extrabold flex items-center gap-2 shadow-lg"
+            >
+              <Plus className="w-5 h-5" />
+              Add Movie / Media
+            </button>
+          ) : isSyncedRoom ? (
+            <button
+              onClick={() => {
+                setPinDigits('');
+                setPinError('');
+                setShowPinModal(true);
+              }}
+              className="min-h-[52px] px-5 py-3 rounded-2xl bg-[#0c291b] border border-[#4ade80] text-[#4ade80] font-extrabold flex items-center gap-2 shadow-lg"
+            >
+              <KeyRound className="w-5 h-5" />
+              Admin PIN to Upload
+            </button>
+          ) : null}
         </div>
       </WavePanel>
 
@@ -190,13 +216,23 @@ export default function VaultPage() {
       </div>
 
       {/* Grid */}
-      {isLoading ? (
+      {!isSyncedRoom ? (
+        <div className="rounded-3xl fp-glass-green p-10 text-center space-y-3">
+          <Lock className="w-10 h-10 text-[#fbbf24] mx-auto" />
+          <p className="text-lg font-bold text-[#F8FAFC]">Family Members Only</p>
+          <p className="text-sm text-[#cbead5]">
+            Movies are private to each Family Room. Join or create a Family Room on Home to watch &amp; share movies.
+          </p>
+        </div>
+      ) : isLoading ? (
         <JumpingLogoLoader label="Loading Vault..." />
       ) : filtered.length === 0 ? (
         <div className="rounded-3xl fp-glass-green p-10 text-center space-y-3">
-          <p className="text-lg font-bold text-[#F8FAFC]">No items in this section yet</p>
+          <p className="text-lg font-bold text-[#F8FAFC]">No movies in this room yet</p>
           <p className="text-sm text-[#cbead5]">
-            Tap “Add Movie / Media” to save an MP4, MKV, HLS, Google Drive, or YouTube link.
+            {canUpload
+              ? 'Tap “Add Movie / Media” to upload a video file or paste a Drive / MP4 / HLS link.'
+              : 'Only your Room Admin (or anyone with the 4-digit Admin PIN) can upload movies here.'}
           </p>
         </div>
       ) : (
@@ -236,6 +272,71 @@ export default function VaultPage() {
               </button>
             </div>
           ))}
+        </div>
+      )}
+
+      {showPinModal && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-sm rounded-3xl fp-glass-green p-6 space-y-4 text-center">
+            <div className="flex items-center justify-between">
+              <h2 className="text-lg font-extrabold text-white">Enter 4-Digit Admin PIN</h2>
+              <button
+                onClick={() => setShowPinModal(false)}
+                className="w-9 h-9 rounded-xl bg-[#0c291b] text-[#cbead5] flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <p className="text-xs text-[#cbead5]">
+              Default PIN is <strong className="text-[#4ade80]">1234</strong>. Visible dashed PIN unlocks movie upload.
+            </p>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setPinError('');
+                const ok = await verifyDevicePin(pinDigits);
+                if (!ok) {
+                  setPinError('Incorrect 4-digit Admin PIN.');
+                  return;
+                }
+                setVaultAdminUnlocked(true);
+                setPinUnlocked(true);
+                setShowPinModal(false);
+                setShowAdd(true);
+              }}
+              className="space-y-4"
+            >
+              <div className="relative">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={4}
+                  value={pinDigits}
+                  onChange={(e) => setPinDigits(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))}
+                  autoFocus
+                  className="opacity-0 absolute inset-0 w-full h-full cursor-pointer"
+                  aria-label="4-digit Admin PIN"
+                />
+                <div className="grid grid-cols-4 gap-2.5">
+                  {[0, 1, 2, 3].map((idx) => (
+                    <div
+                      key={idx}
+                      className="h-14 rounded-xl border-2 border-dashed border-[#4ade80]/75 bg-transparent flex items-center justify-center text-2xl font-black text-white tracking-widest"
+                    >
+                      {pinDigits[idx] || <span className="text-[#86efac]/45">{idx + 1}</span>}
+                    </div>
+                  ))}
+                </div>
+              </div>
+              {pinError && <p className="text-xs font-bold text-[#fb7185]">{pinError}</p>}
+              <button
+                type="submit"
+                className="w-full min-h-[48px] rounded-xl bg-[#22C55E] text-[#052e16] font-extrabold"
+              >
+                Unlock Upload
+              </button>
+            </form>
+          </div>
         </div>
       )}
 

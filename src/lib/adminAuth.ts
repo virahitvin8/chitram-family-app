@@ -1,4 +1,6 @@
 const DEVICE_PIN_HASH_KEY = 'fp_device_admin_pin_hash';
+const VAULT_ADMIN_UNLOCK_KEY = 'fp_vault_admin_unlocked_v1';
+export const DEFAULT_ADMIN_PIN = '1234';
 
 export async function hashDevicePin(pin: string): Promise<string> {
   const input = `fp-device-pin:${pin.trim()}`;
@@ -23,12 +25,29 @@ export function hasCustomDevicePin(): boolean {
 export async function verifyDevicePin(pin: string): Promise<boolean> {
   try {
     const stored = localStorage.getItem(DEVICE_PIN_HASH_KEY);
-    if (!stored) return false;
+    if (!stored) {
+      return pin.trim() === DEFAULT_ADMIN_PIN;
+    }
     const candidate = await hashDevicePin(pin);
     return candidate === stored;
   } catch {
     return false;
   }
+}
+
+export function isVaultAdminUnlocked(): boolean {
+  try {
+    return sessionStorage.getItem(VAULT_ADMIN_UNLOCK_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export function setVaultAdminUnlocked(unlocked: boolean): void {
+  try {
+    if (unlocked) sessionStorage.setItem(VAULT_ADMIN_UNLOCK_KEY, '1');
+    else sessionStorage.removeItem(VAULT_ADMIN_UNLOCK_KEY);
+  } catch {}
 }
 
 export async function setCustomDevicePin(newPin: string): Promise<void> {

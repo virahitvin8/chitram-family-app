@@ -224,14 +224,28 @@ export default function AdminDashboardPage() {
             </p>
           </div>
           <form onSubmit={handleUnlockWithPin} className="space-y-4">
-            <input
-              type="password"
-              value={pinInput}
-              onChange={(e) => setPinInput(e.target.value)}
-              placeholder="Enter Device PIN"
-              autoFocus
-              className="w-full min-h-[52px] px-4 rounded-xl bg-[#0c291b] border border-[#3f7e52] text-white text-center focus:outline-none focus:border-[#4ade80]"
-            />
+            <div className="relative">
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={8}
+                value={pinInput}
+                onChange={(e) => setPinInput(e.target.value.replace(/\s+/g, ''))}
+                autoFocus
+                className="opacity-0 absolute inset-0 w-full h-full cursor-pointer"
+                aria-label="Enter Admin PIN"
+              />
+              <div className="grid grid-cols-4 gap-2.5">
+                {[0, 1, 2, 3].map((idx) => (
+                  <div
+                    key={idx}
+                    className="h-14 rounded-xl border-2 border-dashed border-[#4ade80]/75 bg-transparent flex items-center justify-center text-2xl font-black text-white"
+                  >
+                    {pinInput[idx] || <span className="text-[#86efac]/45">{idx + 1}</span>}
+                  </div>
+                ))}
+              </div>
+            </div>
             {authError && <p className="text-sm text-[#fb7185] font-bold">{authError}</p>}
             <button
               type="submit"
