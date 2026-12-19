@@ -28,7 +28,7 @@ export interface OtaCheckResult {
 
 const DEFAULT_MANIFEST_URL =
   (import.meta.env.VITE_OTA_MANIFEST_URL as string | undefined)?.trim() ||
-  'https://virahitvin8.github.io/chitram-family-app/ota-manifest.json';
+  'https://chitrama.netlify.app/ota-manifest.json';
 
 const DEFAULT_APK_URL =
   (import.meta.env.VITE_APK_DOWNLOAD_URL as string | undefined)?.trim() ||
