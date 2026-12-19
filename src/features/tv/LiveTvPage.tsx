@@ -45,6 +45,7 @@ function ActiveChannelVideo({
   networkProfile,
   syncNonce,
   onSkipNext,
+  onHealthChange,
 }: {
   channel: IptvChannel;
   isActive: boolean;
@@ -54,6 +55,7 @@ function ActiveChannelVideo({
   networkProfile: NetworkPlaybackProfile;
   syncNonce: number;
   onSkipNext: () => void;
+  onHealthChange: (id: string, status: 'live' | 'offline') => void;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [stalled, setStalled] = useState(false);
@@ -84,6 +86,7 @@ function ActiveChannelVideo({
       if (alive && video.readyState < 2) {
         setStalled(true);
         setBuffering(false);
+        onHealthChange(channel.id, 'offline');
         skipTimer = window.setTimeout(() => {
           if (alive) onSkipNext();
         }, 1600);
@@ -94,6 +97,7 @@ function ActiveChannelVideo({
       if (!alive) return;
       setStalled(false);
       setBuffering(false);
+      onHealthChange(channel.id, 'live');
       window.clearTimeout(timer);
     };
 
@@ -129,6 +133,7 @@ function ActiveChannelVideo({
           } else {
             setStalled(true);
             setBuffering(false);
+            onHealthChange(channel.id, 'offline');
           }
         });
       } else {
@@ -236,6 +241,7 @@ export default function LiveTvPage() {
   const [gestureHud, setGestureHud] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [channelSearch, setChannelSearch] = useState('');
+  const [channelStatusMap, setChannelStatusMap] = useState<Record<string, 'live' | 'offline'>>({});
   const [fullScreen, setFullScreen] = useState(false);
   const [landscapeMode, setLandscapeMode] = useState(false);
   const [category, setCategory] = useState<TvCategory>('Telugu');
@@ -272,6 +278,42 @@ export default function LiveTvPage() {
     if (!q) return true;
     return c.name.toLowerCase().includes(q) || c.category.toLowerCase().includes(q);
   });
+
+  // Lightweight background probe so playlist green/red dots update while browsing
+  useEffect(() => {
+    if (filteredChannels.length === 0) return;
+    let cancelled = false;
+    const windowSlice = drawerOpen
+      ? filteredChannels.slice(0, 24)
+      : filteredChannels.slice(Math.max(0, activeIndex - 2), activeIndex + 6);
+    const pending = windowSlice.filter((c) => !channelStatusMap[c.id]);
+    if (pending.length === 0) return;
+
+    const probe = async () => {
+      await Promise.all(
+        pending.slice(0, 8).map(async (ch) => {
+          const ctrl = new AbortController();
+          const tid = window.setTimeout(() => ctrl.abort(), 2500);
+          try {
+            await fetch(ch.url, { method: 'HEAD', mode: 'no-cors', signal: ctrl.signal });
+            if (!cancelled) {
+              setChannelStatusMap((prev) => (prev[ch.id] ? prev : { ...prev, [ch.id]: 'live' }));
+            }
+          } catch {
+            if (!cancelled) {
+              setChannelStatusMap((prev) => (prev[ch.id] ? prev : { ...prev, [ch.id]: 'offline' }));
+            }
+          } finally {
+            window.clearTimeout(tid);
+          }
+        })
+      );
+    };
+    probe();
+    return () => {
+      cancelled = true;
+    };
+  }, [drawerOpen, activeIndex, category, filteredChannels.length]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -397,6 +439,9 @@ export default function LiveTvPage() {
               networkProfile={networkProfile}
               syncNonce={syncNonce}
               onSkipNext={() => swiperRef.current?.slideNext()}
+              onHealthChange={(id, st) =>
+                setChannelStatusMap((prev) => (prev[id] === st ? prev : { ...prev, [id]: st }))
+              }
             />
           </SwiperSlide>
         ))}
@@ -450,14 +495,39 @@ export default function LiveTvPage() {
         </div>
       )}
 
-      {/* Top Channel Badge */}
+      {/* Top Channel Badge with Live Green / Offline Red Status Dot */}
       {currentChannel && (
         <div className="absolute top-4 left-4 right-4 z-20 flex items-center justify-between pointer-events-none">
-          <div className="px-4 py-2 rounded-2xl bg-black/70 backdrop-blur-md border border-white/10 pointer-events-auto">
-            <p className="text-sm font-extrabold text-white">{currentChannel.name}</p>
-            <p className="text-[11px] text-[#A1A1AA]">
-              {currentChannel.category} • Swipe ↑↓ to change
-            </p>
+          <div className="px-3.5 py-2 rounded-2xl bg-black/70 backdrop-blur-md border border-white/10 pointer-events-auto flex items-center gap-2.5">
+            <div className="relative w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center flex-shrink-0">
+              {currentChannel.logo ? (
+                <img src={currentChannel.logo} alt="" className="w-7 h-7 object-contain rounded" />
+              ) : (
+                <Tv className="w-4 h-4 text-[#3B82F6]" />
+              )}
+              <span
+                className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-black ${
+                  channelStatusMap[currentChannel.id] === 'offline'
+                    ? 'bg-[#ef4444]'
+                    : channelStatusMap[currentChannel.id] === 'live'
+                      ? 'bg-[#22C55E]'
+                      : 'bg-[#fbbf24]'
+                }`}
+                title={
+                  channelStatusMap[currentChannel.id] === 'offline'
+                    ? 'Channel offline'
+                    : channelStatusMap[currentChannel.id] === 'live'
+                      ? 'Channel live'
+                      : 'Checking stream'
+                }
+              />
+            </div>
+            <div>
+              <p className="text-sm font-extrabold text-white">{currentChannel.name}</p>
+              <p className="text-[11px] text-[#A1A1AA]">
+                {currentChannel.category} • Swipe ↑↓ to change
+              </p>
+            </div>
           </div>
         </div>
       )}
@@ -621,16 +691,29 @@ export default function LiveTvPage() {
                       : 'bg-[#0B0B0F] border-[#272733] hover:border-[#3f3f52]'
                   }`}
                 >
-                  {ch.logo ? (
-                    <img
-                      src={ch.logo}
-                      alt={ch.name}
-                      loading="lazy"
-                      className="w-12 h-12 object-contain rounded-lg"
+                  <div className="relative">
+                    {ch.logo ? (
+                      <img
+                        src={ch.logo}
+                        alt={ch.name}
+                        loading="lazy"
+                        className="w-12 h-12 object-contain rounded-lg"
+                      />
+                    ) : (
+                      <div className="w-12 h-12 rounded-lg bg-[#16161D] flex items-center justify-center">
+                        <Tv className="w-8 h-8 text-[#3B82F6]" />
+                      </div>
+                    )}
+                    <span
+                      className={`absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-[#0B0B0F] ${
+                        channelStatusMap[ch.id] === 'offline'
+                          ? 'bg-[#ef4444]'
+                          : channelStatusMap[ch.id] === 'live'
+                            ? 'bg-[#22C55E]'
+                            : 'bg-[#64748b]'
+                      }`}
                     />
-                  ) : (
-                    <Tv className="w-8 h-8 text-[#3B82F6]" />
-                  )}
+                  </div>
                   <span className="text-xs font-bold text-[#F4F4F6] text-center line-clamp-2">
                     {ch.name}
                   </span>
