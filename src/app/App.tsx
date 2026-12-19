@@ -464,7 +464,8 @@ function FamilyPlayerRoot() {
                     setOtaError('');
                     const res = await applyInAppOtaAndReload(
                       otaBanner.bundleUrl || '',
-                      otaBanner.latestVersion
+                      otaBanner.latestVersion,
+                      otaBanner.sha256
                     );
                     if (!res.ok) {
                       setOtaError(res.error || 'Update failed. Please try again.');

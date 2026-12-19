@@ -20,10 +20,26 @@ export interface OtaCheckResult {
   updateAvailable: boolean;
   requiresApkInstall?: boolean;
   bundleUrl?: string;
+  sha256?: string;
   apkUrl?: string;
   notes?: string;
   appliedOta?: boolean;
   diagnosticNote?: string;
+}
+
+async function computeSha256HexFromUrl(url: string): Promise<string | undefined> {
+  try {
+    if (typeof crypto === 'undefined' || !crypto.subtle) return undefined;
+    const res = await fetch(`${url}?t=${Date.now()}`, { cache: 'no-store' });
+    if (!res.ok) return undefined;
+    const buf = await res.arrayBuffer();
+    const hashBuf = await crypto.subtle.digest('SHA-256', buf);
+    return Array.from(new Uint8Array(hashBuf))
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+  } catch {
+    return undefined;
+  }
 }
 
 const DEFAULT_MANIFEST_URL =
@@ -203,6 +219,7 @@ export async function checkForOtaUpdate(autoApply = true): Promise<OtaCheckResul
       latestVersion: manifest.version,
       updateAvailable: false,
       bundleUrl: manifest.bundleUrl,
+      sha256: manifest.sha256,
       apkUrl: manifest.apkUrl || DEFAULT_APK_URL,
       notes: manifest.notes,
       diagnosticNote:
@@ -223,9 +240,11 @@ export async function checkForOtaUpdate(autoApply = true): Promise<OtaCheckResul
 
   if (!requiresApkInstall && autoApply && Capacitor.isNativePlatform() && isTrustedOtaUrl(manifest.bundleUrl)) {
     try {
+      const checksum = manifest.sha256 || (await computeSha256HexFromUrl(manifest.bundleUrl));
       const downloaded = await CapacitorUpdater.download({
         url: manifest.bundleUrl,
         version: manifest.version,
+        ...(checksum ? { checksum } : {}),
       });
       if (downloaded?.id) {
         await CapacitorUpdater.set({ id: downloaded.id });
@@ -235,6 +254,7 @@ export async function checkForOtaUpdate(autoApply = true): Promise<OtaCheckResul
           latestVersion: manifest.version,
           updateAvailable: true,
           bundleUrl: manifest.bundleUrl,
+          sha256: checksum,
           apkUrl: manifest.apkUrl || DEFAULT_APK_URL,
           notes: manifest.notes,
           appliedOta: true,
@@ -253,6 +273,7 @@ export async function checkForOtaUpdate(autoApply = true): Promise<OtaCheckResul
     updateAvailable: true,
     requiresApkInstall,
     bundleUrl: manifest.bundleUrl,
+    sha256: manifest.sha256,
     apkUrl: manifest.apkUrl || DEFAULT_APK_URL,
     notes: manifest.notes,
     appliedOta: false,
@@ -262,28 +283,47 @@ export async function checkForOtaUpdate(autoApply = true): Promise<OtaCheckResul
 
 export async function applyInAppOtaAndReload(
   bundleUrl: string | undefined,
-  version: string
+  version: string,
+  sha256?: string
 ): Promise<{ ok: boolean; error?: string }> {
   try {
     if (Capacitor.isNativePlatform()) {
-      if (!bundleUrl || !isTrustedOtaUrl(bundleUrl)) {
+      const candidateUrls = [
+        bundleUrl,
+        'https://chitrama.netlify.app/familyplayer-ota-bundle.zip',
+      ].filter((u): u is string => Boolean(u && isTrustedOtaUrl(u)));
+
+      if (candidateUrls.length === 0) {
         return { ok: false, error: 'Untrusted or missing OTA bundle URL.' };
       }
-      const downloaded = await CapacitorUpdater.download({
-        url: bundleUrl,
-        version,
-      });
-      if (!downloaded?.id) {
-        return { ok: false, error: 'Failed to download OTA bundle.' };
+
+      let lastErr: any;
+      for (const candidateUrl of candidateUrls) {
+        try {
+          const checksum = sha256 || (await computeSha256HexFromUrl(candidateUrl));
+          const downloaded = await CapacitorUpdater.download({
+            url: candidateUrl,
+            version,
+            ...(checksum ? { checksum } : {}),
+          });
+          if (downloaded?.id) {
+            await CapacitorUpdater.set({ id: downloaded.id });
+            localStorage.setItem(APPLIED_OTA_VERSION_KEY, version);
+            try {
+              await CapacitorUpdater.reload();
+            } catch {
+              window.location.reload();
+            }
+            return { ok: true };
+          }
+        } catch (err) {
+          lastErr = err;
+        }
       }
-      await CapacitorUpdater.set({ id: downloaded.id });
-      localStorage.setItem(APPLIED_OTA_VERSION_KEY, version);
-      try {
-        await CapacitorUpdater.reload();
-      } catch {
-        window.location.reload();
-      }
-      return { ok: true };
+      return {
+        ok: false,
+        error: lastErr?.message || 'Failed to download OTA bundle.',
+      };
     }
 
     if (typeof window !== 'undefined' && 'caches' in window) {

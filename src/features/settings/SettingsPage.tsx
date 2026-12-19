@@ -410,7 +410,13 @@ export default function SettingsPage() {
                   OTA update v{otaStatus.latestVersion} staged! Reload to activate.
                 </p>
                 <button
-                  onClick={() => applyInAppOtaAndReload(otaStatus.bundleUrl, otaStatus.latestVersion)}
+                  onClick={() =>
+                    applyInAppOtaAndReload(
+                      otaStatus.bundleUrl,
+                      otaStatus.latestVersion,
+                      otaStatus.sha256
+                    )
+                  }
                   className="min-h-[44px] px-4 rounded-xl bg-[#22C55E] text-[#052e16] font-extrabold text-xs"
                 >
                   Reload Now
