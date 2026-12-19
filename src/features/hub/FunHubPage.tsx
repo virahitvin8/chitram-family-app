@@ -5,6 +5,7 @@ import ChessGame from './games/ChessGame';
 import PhotoJigsawGame from './games/PhotoJigsawGame';
 import BoardGamesRoom from './games/BoardGamesRoom';
 import BrainGamesHub from './games/BrainGames';
+import KnowledgeLibrary from './KnowledgeLibrary';
 import {
   BubbleBurstCanvas,
   FruitSliceCanvas,
@@ -20,10 +21,10 @@ import {
 import { FAMILY_QUOTES } from '../../data/quotes';
 import WavePanel from '../../components/layout/WavePanel';
 
-type HubSection = 'chess' | 'jigsaw' | 'board' | 'arcade' | 'brain' | 'stories' | 'facts';
+type HubSection = 'library' | 'chess' | 'jigsaw' | 'board' | 'arcade' | 'brain' | 'stories' | 'facts';
 
 export default function FunHubPage() {
-  const [section, setSection] = useState<HubSection>('chess');
+  const [section, setSection] = useState<HubSection>('library');
   const [soundOn, setSoundOn] = useState<boolean>(() => isGameSoundEnabled());
   const [hubLang, setHubLang] = useState<'en' | 'te'>('en');
   const [arcadeChoice, setArcadeChoice] = useState<'ttt' | 'bubble' | 'fruit' | 'memory'>('ttt');
@@ -52,6 +53,7 @@ export default function FunHubPage() {
   };
 
   const tabs: { id: HubSection; label: string; icon: typeof Crown }[] = [
+    { id: 'library', label: hubLang === 'te' ? '0–100 విజ్ఞానం, గీత & పంచాంగం' : '0–100 Mindset, Epics & Panchangam', icon: BookOpen },
     { id: 'chess', label: hubLang === 'te' ? 'చెస్ (Bot & 1v1)' : 'Chess (Bot & 1v1)', icon: Crown },
     { id: 'jigsaw', label: hubLang === 'te' ? 'ఫోటో జిగ్సా' : 'Photo / Selfie Jigsaw', icon: Image },
     { id: 'board', label: hubLang === 'te' ? 'లూడో & పాములు' : 'Ludo & Snakes', icon: Dices },
@@ -122,6 +124,7 @@ export default function FunHubPage() {
       </div>
 
       <section className="rounded-3xl fp-glass-green p-4 sm:p-6">
+        {section === 'library' && <KnowledgeLibrary />}
         {section === 'chess' && <ChessGame />}
         {section === 'jigsaw' && <PhotoJigsawGame />}
         {section === 'board' && <BoardGamesRoom />}

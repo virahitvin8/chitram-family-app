@@ -21,6 +21,7 @@ import {
 import { loadCuratedFamilyFeeds, searchYouTube } from '../../services/youtubeService';
 import { DEFAULT_FOLLOWED_CHANNELS, type FollowedChannelCategory } from '../../data/followedChannels';
 import { normalizeMediaLink } from '../../services/linkNormalizer';
+import MindfulAppleMeter from '../../components/layout/MindfulAppleMeter';
 import { useAppStore } from '../../store/useAppStore';
 import { useProfileStore } from '../../store/useProfileStore';
 import VideoCard from '../../components/cards/VideoCard';
@@ -82,6 +83,7 @@ export default function YouTubePage() {
     }
   });
   const [shortsGearOpen, setShortsGearOpen] = useState(false);
+  const [shortsScrollCount, setShortsScrollCount] = useState(0);
   const shortsSwiperRef = useRef<SwiperInstance | null>(null);
   const swipeTouchStartY = useRef<number | null>(null);
 
@@ -421,8 +423,11 @@ export default function YouTubePage() {
               Back
             </button>
 
-            <div className="px-3 py-1.5 rounded-full bg-[#071e30]/85 border border-[#1d6f8a] text-[11px] font-extrabold text-[#bae6fd]">
-              Shorts • {selectedSection}
+            <div className="flex items-center gap-2 pointer-events-auto">
+              <div className="px-3 py-1.5 rounded-full bg-[#071e30]/85 border border-[#1d6f8a] text-[11px] font-extrabold text-[#bae6fd]">
+                Shorts • {selectedSection}
+              </div>
+              <MindfulAppleMeter scrollCount={shortsScrollCount} />
             </div>
 
             <button
@@ -523,7 +528,10 @@ export default function YouTubePage() {
               shortsSwiperRef.current = sw;
             }}
             className="w-full h-full flex-1 touch-pan-y"
-            onSlideChange={(sw) => setShortSlideIndex(sw.activeIndex)}
+            onSlideChange={(sw) => {
+              setShortSlideIndex(sw.activeIndex);
+              setShortsScrollCount((c) => c + 1);
+            }}
           >
             {baseItems.map((item, idx) => (
               <SwiperSlide key={item.id} className="w-full h-full relative flex flex-col justify-between">

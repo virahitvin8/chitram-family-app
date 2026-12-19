@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react';
 import { Capacitor } from '@capacitor/core';
-import { Smartphone } from 'lucide-react';
+import { Smartphone, Headphones, X } from 'lucide-react';
 import {
   Home,
   Tv,
@@ -27,7 +27,7 @@ interface AppShellProps {
 }
 
 export default function AppShell({ children, unreadChatCount }: AppShellProps) {
-  const { activeTab, setActiveTab, lang, activeRoomName } = useAppStore();
+  const { activeTab, setActiveTab, lang, activeRoomName, bgAudio, clearBgAudio } = useAppStore();
   const [installMenuOpen, setInstallMenuOpen] = useState(false);
   const t = UI_STRINGS[lang];
   const isWebDemo = !Capacitor.isNativePlatform();
@@ -273,6 +273,33 @@ export default function AppShell({ children, unreadChatCount }: AppShellProps) {
         <main className="flex-1 p-4 md:p-6 pb-24 md:pb-6 max-w-7xl w-full mx-auto">
           {children}
         </main>
+
+        {/* Floating Earphone Background Music Player */}
+        {bgAudio && (
+          <div className="fixed bottom-16 md:bottom-4 right-3 left-3 md:left-auto md:w-96 z-40 rounded-2xl fp-glass-green border-[#4ade80] p-3 shadow-2xl space-y-1.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Headphones className="w-4 h-4 text-[#fbbf24] animate-pulse flex-shrink-0" />
+                <span className="text-xs font-extrabold text-white truncate">{bgAudio.title}</span>
+              </div>
+              <button
+                type="button"
+                onClick={clearBgAudio}
+                className="w-7 h-7 rounded-lg bg-[#0c291b] text-[#cbead5] flex items-center justify-center"
+                aria-label="Close Background Audio"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <audio
+              key={bgAudio.url}
+              src={bgAudio.url}
+              controls
+              autoPlay
+              className="w-full h-9"
+            />
+          </div>
+        )}
 
         {/* Mobile Bottom Navigation */}
         <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-[#0b3320]/95 backdrop-blur-md border-t border-[#3f7e52] px-1 py-1.5 flex items-center justify-around">

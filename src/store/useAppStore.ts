@@ -69,6 +69,7 @@ interface AppState {
   activeWatchItem: MediaItem | null;
   activeTvChannel: IptvChannel | null;
   pendingShareToChat: SharedMediaPayload | null;
+  bgAudio: { title: string; url: string; artwork?: string } | null;
   notificationsEnabled: boolean;
   activeTvCode: string;
   tvModeActive: boolean;
@@ -85,6 +86,8 @@ interface AppState {
   openTvChannel: (channel: IptvChannel) => void;
   shareToChat: (payload: SharedMediaPayload) => void;
   clearPendingShare: () => void;
+  setBgAudio: (audio: { title: string; url: string; artwork?: string } | null) => void;
+  clearBgAudio: () => void;
   setNotificationsEnabled: (enabled: boolean) => void;
   setActiveTvCode: (code: string) => void;
   setTvModeActive: (active: boolean) => void;
@@ -109,6 +112,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   activeWatchItem: null,
   activeTvChannel: null,
   pendingShareToChat: null,
+  bgAudio: null,
   notificationsEnabled:
     typeof localStorage !== 'undefined' ? localStorage.getItem('fp_notifications') !== 'false' : true,
   activeTvCode: (typeof localStorage !== 'undefined' && localStorage.getItem('fp_paired_tv_code')) || '',
@@ -205,6 +209,10 @@ export const useAppStore = create<AppState>((set, get) => ({
     }),
 
   clearPendingShare: () => set({ pendingShareToChat: null }),
+
+  setBgAudio: (audio) => set({ bgAudio: audio }),
+
+  clearBgAudio: () => set({ bgAudio: null }),
 
   setNotificationsEnabled: (enabled) => {
     try {

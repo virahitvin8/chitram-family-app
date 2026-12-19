@@ -48,7 +48,7 @@ export default function UniversalPlayer({
   onTimeUpdate,
 }: UniversalPlayerProps) {
   const progressCb = onProgress || onTimeUpdate;
-  const { userName } = useAppStore();
+  const { userName, setBgAudio } = useAppStore();
   const videoRef = useRef<HTMLVideoElement>(null);
   const lastSavedRef = useRef<number>(0);
 
@@ -560,16 +560,26 @@ export default function UniversalPlayer({
           )}
 
           <button
-            onClick={() => setAudioOnly((v) => !v)}
+            onClick={() => {
+              const next = !audioOnly;
+              setAudioOnly(next);
+              if (next && (normalized.sourceType === 'direct_video' || normalized.sourceType === 'hls')) {
+                setBgAudio({
+                  title: item.title,
+                  url: normalized.streamUrl,
+                  artwork: item.thumbnailUrl,
+                });
+              }
+            }}
             className={`px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1 border ${
               audioOnly
                 ? 'bg-[#22C55E] text-white border-[#38bdf8]'
                 : 'bg-[#0c291b] border-[#3f7e52] text-[#bae6fd]'
             }`}
-            title="Play stream as an Audio-Only Music Player"
+            title="Convert to Earphone Audio-Only & keep playing across apps/tabs"
           >
             <Headphones className="w-3.5 h-3.5" />
-            {audioOnly ? 'Music Mode ON' : 'Audio Only'}
+            {audioOnly ? 'Earphone BG ON' : 'Earphone Audio'}
           </button>
 
           <button

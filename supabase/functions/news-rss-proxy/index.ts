@@ -94,6 +94,7 @@ function parseRssBlocks(xml: string, sourceName: string, language: 'te' | 'hi' |
     const desc = decodeText(pickTag(itemXml, 'description') || title);
     const pubDate = decodeText(pickTag(itemXml, 'pubDate')) || new Date().toISOString();
     const imageUrl = extractImageUrl(itemXml);
+    const enclosureUrl = itemXml.match(/<enclosure[^>]+url=["'](https?:\/\/[^"']+)["']/i)?.[1];
     return {
       id: `${sourceName.replace(/\s+/g, '-').toLowerCase()}-${idx}-${title.slice(0, 14)}`,
       title,
@@ -104,6 +105,7 @@ function parseRssBlocks(xml: string, sourceName: string, language: 'te' | 'hi' |
       language,
       category,
       imageUrl,
+      enclosureUrl,
     };
   });
 }
@@ -139,6 +141,19 @@ serve(async (req) => {
   try {
     const url = new URL(req.url);
     const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
+    const customUrl = String(body.customUrl || '').trim();
+    if (customUrl && /^https:\/\/(?:www\.ted\.com\/talks\/rss|pa\.tedcdn\.com\/feeds\/talks\.rss)/i.test(customUrl)) {
+      const r = await fetch(customUrl, { headers: { 'User-Agent': 'FamilyPlayerRSS/3.6' } });
+      if (r.ok) {
+        const xml = await r.text();
+        return new Response(JSON.stringify({ items: parseRssBlocks(xml, 'TED Talks', 'en', 'Science') }), {
+          headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+        });
+      }
+      return new Response(JSON.stringify({ items: [] }), {
+        headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+      });
+    }
     const mode = body.mode || url.searchParams.get('mode') || 'news';
 
     if (mode === 'youtube') {

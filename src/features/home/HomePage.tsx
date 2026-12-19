@@ -23,6 +23,7 @@ import { supabase } from '../../lib/supabase';
 import { UI_STRINGS } from '../../i18n/strings';
 import VideoCard from '../../components/cards/VideoCard';
 import WavePanel from '../../components/layout/WavePanel';
+import LandsatNameBackdrop from '../../components/layout/LandsatNameBackdrop';
 
 const AvatarPickerSection = lazy(() => import('../../components/layout/AvatarPickerSection'));
 
@@ -117,9 +118,10 @@ export default function HomePage() {
 
   return (
     <div className="space-y-8 pb-10">
-      {/* Living-Green Wavy Welcome Banner */}
+      {/* Living-Green Wavy Welcome Banner with NASA Landsat Satellite Name Backdrop */}
       <WavePanel>
-        <div className="flex items-center justify-between gap-4 flex-wrap">
+        <LandsatNameBackdrop name={userName || 'Family'} />
+        <div className="relative z-10 flex items-center justify-between gap-4 flex-wrap">
           <div className="flex items-center gap-3.5 min-w-0">
             <button
               onClick={() => {

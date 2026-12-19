@@ -4,6 +4,10 @@
 
 ### One private place for the whole family to watch, talk, play, read, and find each other.
 
+> **"Instead of training AI models, try FamilyPlayer. Organize the family with the feed you choose — wake up to reality, connect together, and train your family members, not the AI agents."**
+>
+> **"Control the feed you want to share with your family, pass wisdom from 0 to 100 years, and grow together in one private room."**
+
 [![Android APK](https://img.shields.io/badge/Android_APK-Download_Latest-059669?style=for-the-badge&logo=android&logoColor=white)](https://github.com/virahitvin8/chitram-family-app/releases/latest/download/FamilyPlayer.apk)
 [![iOS IPA](https://img.shields.io/badge/iOS_IPA-Download_Latest-0d9488?style=for-the-badge&logo=apple&logoColor=white)](https://github.com/virahitvin8/chitram-family-app/releases/latest/download/FamilyPlayer-iOS-Unsigned.ipa)
 [![Web PWA](https://img.shields.io/badge/Web_PWA-Open_Live_App-0ea5e9?style=for-the-badge&logo=googlechrome&logoColor=white)](https://virahitvin8.github.io/chitram-family-app/)
@@ -64,8 +68,8 @@
   <tr>
     <td width="50%" align="center">
       <img src="docs/screenshots/07-funhub.jpg" alt="Fun Hub Games" width="100%" /><br />
-      <strong>7. Fun Hub (English &amp; తెలుగు)</strong><br />
-      <sub>Play Chess, Photo Jigsaw, Ludo, Snakes &amp; Ladders, Sudoku, Leveled Math (+−×÷), Indian History &amp; GK Trivia, and Stories.</sub>
+      <strong>7. 0–100 Fun Hub &amp; Knowledge Library</strong><br />
+      <sub>Play Chess + Lichess Puzzles, Sudoku, Math Levels (+−×÷), Ludo, Photo Jigsaw, plus in-app Bhagavad Gita, Valmiki Ramayana, Indian History, Project Gutenberg Books, Wger Yoga/Habits, Kiwix .zim, and Telugu Panchangam.</sub>
     </td>
     <td width="50%" align="center">
       <img src="docs/screenshots/08-vault.jpg" alt="Movies & Family Vault" width="100%" /><br />

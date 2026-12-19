@@ -18,6 +18,7 @@ import {
 import { useProfileStore } from '../../store/useProfileStore';
 import { useAppStore } from '../../store/useAppStore';
 import type { IptvChannel, TvCategory } from '../../types/tv';
+import { openExternalHttpUrl } from '../../services/nativeBridge';
 import JumpingLogoLoader from '../../components/layout/JumpingLogoLoader';
 
 const CATEGORIES: TvCategory[] = [
@@ -654,6 +655,22 @@ export default function LiveTvPage() {
                 placeholder="Search TV channels (e.g. Zee Telugu, TV9, Kids...)"
                 className="w-full min-h-[46px] pl-10 pr-4 rounded-xl bg-[#0B0B0F] border border-[#272733] text-sm text-[#F4F4F6] placeholder-[#A1A1AA] focus:outline-none focus:border-[#4ade80]"
               />
+            </div>
+
+            <div className="flex gap-1.5 overflow-x-auto pb-1">
+              {[
+                { label: 'WAVES OTT (Free)', url: 'https://www.wavespb.com' },
+                { label: 'Zee5 (Zee Telugu)', url: 'https://www.zee5.com' },
+                { label: 'JioHotstar (Star Maa)', url: 'https://www.hotstar.com' },
+              ].map((site) => (
+                <button
+                  key={site.label}
+                  onClick={() => openExternalHttpUrl(site.url)}
+                  className="px-3 py-1.5 rounded-full bg-[#071e30] border border-[#1d6f8a] text-[11px] font-extrabold text-[#2dd4bf] whitespace-nowrap"
+                >
+                  📺 {site.label}
+                </button>
+              ))}
             </div>
 
             <div className="flex gap-2 overflow-x-auto pb-1">
