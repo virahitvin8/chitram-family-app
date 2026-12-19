@@ -1,0 +1,1 @@
+import{au as r}from"./index-BWpeaQHp.js";import"./vendor_react-DvDwRJdw.js";import"./vendor_media-B28QxFm8.js";import"./vendor_supabase-dIChsWQP.js";class u extends r{async canOpenUrl(e){return{value:!0}}async openUrl(e){return window.open(e.url,"_blank"),{completed:!0}}}export{u as AppLauncherWeb};
