@@ -6,7 +6,8 @@ export type MediaSourceType =
   | 'google_drive'
   | 'youtube_video'
   | 'youtube_short'
-  | 'youtube_playlist';
+  | 'youtube_playlist'
+  | 'external_transfer';
 
 export interface NormalizedMediaLink {
   sourceType: MediaSourceType;
@@ -22,6 +23,7 @@ export interface NormalizedMediaLink {
 export interface MediaItem {
   id: string;
   roomId?: string;
+  visibility?: 'family' | 'private';
   title: string;
   teluguTitle?: string;
   sourceType: MediaSourceType;

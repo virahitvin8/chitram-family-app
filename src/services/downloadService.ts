@@ -1,119 +1,154 @@
 import { Capacitor } from '@capacitor/core';
 import type { MediaItem } from '../types/media';
 import { normalizeMediaLink } from './linkNormalizer';
+import { downloadFileNativeVerified, openExternalHttpUrl } from './nativeBridge';
 
 export interface DownloadedEntry {
   id: string;
   title: string;
   sourceUrl: string;
   fileName: string;
-  savedAt: number;
-  sizeBytes?: number;
+  downloadedAt: number;
+  bytes: number;
   location: 'device' | 'browser';
+  localUri?: string;
 }
 
-const DOWNLOADS_LS_KEY = 'fp_downloaded_entries';
+const LOCAL_DOWNLOADS_KEY = 'fp_downloaded_items_v2';
 
 export function getDownloadedEntries(): DownloadedEntry[] {
   try {
-    const raw = localStorage.getItem(DOWNLOADS_LS_KEY);
+    const raw = localStorage.getItem(LOCAL_DOWNLOADS_KEY);
     return raw ? (JSON.parse(raw) as DownloadedEntry[]) : [];
   } catch {
     return [];
   }
 }
 
-export function removeDownloadedEntry(id: string): void {
-  const next = getDownloadedEntries().filter((d) => d.id !== id);
-  localStorage.setItem(DOWNLOADS_LS_KEY, JSON.stringify(next));
+function recordVerifiedDownload(entry: DownloadedEntry): void {
+  const prev = getDownloadedEntries().filter((e) => e.id !== entry.id);
+  localStorage.setItem(LOCAL_DOWNLOADS_KEY, JSON.stringify([entry, ...prev].slice(0, 50)));
 }
 
 export async function downloadMediaItem(
-  item: MediaItem,
-  onProgress?: (pct: number) => void
-): Promise<{ ok: boolean; message: string }> {
+  item: MediaItem
+): Promise<{ status: 'completed' | 'opened_transfer' | 'blocked'; message: string; bytes?: number }> {
   let normalized;
   try {
     normalized = normalizeMediaLink(item.sourceUrl);
-  } catch {}
+  } catch (err) {
+    return { status: 'blocked', message: err instanceof Error ? err.message : 'Invalid link.' };
+  }
 
-  const isDownloadable =
-    item.downloadable ||
-    item.sourceType === 'direct_video' ||
-    item.sourceType === 'google_drive' ||
-    Boolean(normalized?.downloadable);
-
-  if (!isDownloadable) {
+  if (normalized.sourceType === 'external_transfer') {
+    await openExternalHttpUrl(normalized.originalUrl);
     return {
-      ok: false,
-      message: 'Downloads are only available for direct Family Vault files and Google Drive items.',
+      status: 'opened_transfer',
+      message:
+        'Opened peer-to-peer transfer link in browser. Save the file once transfer finishes rather than expecting an instant cached copy.',
     };
   }
 
-  const downloadUrl = normalized?.downloadUrl || item.sourceUrl;
-  const safeName = `${item.title.replace(/[^a-zA-Z0-9_-]+/g, '_').slice(0, 40)}.mp4`;
+  if (!normalized.downloadable) {
+    return {
+      status: 'blocked',
+      message: normalized.note || 'Downloads are disabled for YouTube or live streams.',
+    };
+  }
 
-  // Google Drive files >100MB need browser/Drive virus scan confirmation
-  if (item.sourceType === 'google_drive' || normalized?.sourceType === 'google_drive') {
-    window.open(downloadUrl, '_blank', 'noopener,noreferrer');
-    const entry: DownloadedEntry = {
+  const downloadUrl = normalized.downloadUrl || normalized.originalUrl;
+  const safeBase = (item.title || 'familyplayer-video')
+    .replace(/[^a-zA-Z0-9_-]+/g, '_')
+    .slice(0, 48);
+  const extMatch = normalized.originalUrl.match(/\.(mp4|mkv|webm|mov|avi|m4v)(\?|$)/i);
+  const ext = extMatch ? extMatch[1].toLowerCase() : 'mp4';
+  const fileName = `${safeBase}.${ext}`;
+
+  if (Capacitor.isNativePlatform() && Capacitor.getPlatform() === 'android') {
+    const verified = await downloadFileNativeVerified(downloadUrl, fileName);
+    if (!verified || !verified.verified || verified.bytes <= 0) {
+      return {
+        status: 'blocked',
+        message: 'Android DownloadManager could not verify downloaded bytes.',
+      };
+    }
+    recordVerifiedDownload({
       id: item.id,
       title: item.title,
-      sourceUrl: downloadUrl,
-      fileName: safeName,
-      savedAt: Date.now(),
-      location: 'browser',
+      sourceUrl: item.sourceUrl,
+      fileName,
+      downloadedAt: Date.now(),
+      bytes: verified.bytes,
+      location: 'device',
+      localUri: verified.localUri,
+    });
+    return {
+      status: 'completed',
+      bytes: verified.bytes,
+      message: `Verified ${(verified.bytes / (1024 * 1024)).toFixed(1)} MB saved to Downloads/FamilyPlayer/${fileName}.`,
     };
-    const prev = getDownloadedEntries().filter((d) => d.id !== item.id);
-    localStorage.setItem(DOWNLOADS_LS_KEY, JSON.stringify([entry, ...prev]));
-    return { ok: true, message: 'Opened Google Drive download in browser.' };
   }
 
-  if (Capacitor.isNativePlatform()) {
-    onProgress?.(100);
-    const opened = window.open(downloadUrl, '_system');
-    if (!opened) {
-      const a = document.createElement('a');
-      a.href = downloadUrl;
-      a.target = '_blank';
-      a.rel = 'noopener noreferrer';
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+  // Browser / iOS web path: fetch blob and confirm actual non-zero media payload
+  try {
+    const resp = await fetch(downloadUrl);
+    if (!resp.ok) {
+      throw new Error(`HTTP ${resp.status} while downloading`);
+    }
+    const contentType = resp.headers.get('content-type') || '';
+    if (contentType.includes('text/html')) {
+      throw new Error(
+        'Source returned a web page instead of a direct video file (for Drive/large files use Open in Browser).'
+      );
+    }
+    const blob = await resp.blob();
+    if (!blob || blob.size === 0) {
+      throw new Error('Downloaded file was empty (0 bytes).');
     }
 
-    const entry: DownloadedEntry = {
+    const blobUrl = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = blobUrl;
+    a.download = fileName;
+    a.rel = 'noopener noreferrer';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+
+    recordVerifiedDownload({
       id: item.id,
       title: item.title,
-      sourceUrl: downloadUrl,
-      fileName: safeName,
-      savedAt: Date.now(),
-      location: 'device',
+      sourceUrl: item.sourceUrl,
+      fileName,
+      downloadedAt: Date.now(),
+      bytes: blob.size,
+      location: 'browser',
+    });
+
+    return {
+      status: 'completed',
+      bytes: blob.size,
+      message: `Saved verified ${(blob.size / (1024 * 1024)).toFixed(1)} MB (${fileName}).`,
     };
-    const prev = getDownloadedEntries().filter((d) => d.id !== item.id);
-    localStorage.setItem(DOWNLOADS_LS_KEY, JSON.stringify([entry, ...prev]));
-    return { ok: true, message: 'Started download in system browser / Download Manager.' };
+  } catch (err) {
+    // Fallback opens external transfer/browser WITHOUT falsely recording completion!
+    await openExternalHttpUrl(downloadUrl);
+    return {
+      status: 'opened_transfer',
+      message:
+        err instanceof Error
+          ? `${err.message} Opened link in external browser — not marked offline complete until verified.`
+          : 'Opened link in external browser for manual download.',
+    };
   }
+}
 
-  // Web / PWA direct anchor download
-  const a = document.createElement('a');
-  a.href = downloadUrl;
-  a.download = safeName;
-  a.target = '_blank';
-  a.rel = 'noopener noreferrer';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
+export function removeDownloadedEntry(id: string): void {
+  const next = getDownloadedEntries().filter((e) => e.id !== id);
+  localStorage.setItem(LOCAL_DOWNLOADS_KEY, JSON.stringify(next));
+}
 
-  const entry: DownloadedEntry = {
-    id: item.id,
-    title: item.title,
-    sourceUrl: downloadUrl,
-    fileName: safeName,
-    savedAt: Date.now(),
-    location: 'browser',
-  };
-  const prev = getDownloadedEntries().filter((d) => d.id !== item.id);
-  localStorage.setItem(DOWNLOADS_LS_KEY, JSON.stringify([entry, ...prev]));
-  return { ok: true, message: 'Download started in browser.' };
+export function clearDownloadedEntries(): void {
+  localStorage.removeItem(LOCAL_DOWNLOADS_KEY);
 }

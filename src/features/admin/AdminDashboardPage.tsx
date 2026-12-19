@@ -52,8 +52,8 @@ export default function AdminDashboardPage() {
   });
 
   const { data: chatMessages = [] } = useQuery({
-    queryKey: ['chat-messages'],
-    queryFn: fetchAllChatMessages,
+    queryKey: ['chat-messages', useAppStore.getState().activeRoomId],
+    queryFn: () => fetchAllChatMessages(useAppStore.getState().activeRoomId),
     enabled: unlocked,
   });
 

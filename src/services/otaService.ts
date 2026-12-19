@@ -1,11 +1,14 @@
 import { Capacitor } from '@capacitor/core';
 import { CapacitorUpdater } from '@capgo/capacitor-updater';
 import { supabase } from '../lib/supabase';
-import { APP_VERSION } from '../app/constants';
+import { APP_VERSION, NATIVE_VERSION_CODE } from '../app/constants';
+import { getNativeAppInfo } from './nativeBridge';
 
 export interface OtaManifest {
   version: string;
   bundleUrl: string;
+  minNativeVersionCode?: number;
+  sha256?: string;
   apkUrl?: string;
   notes?: string;
   publishedAt?: string;
@@ -15,6 +18,7 @@ export interface OtaCheckResult {
   currentVersion: string;
   latestVersion: string;
   updateAvailable: boolean;
+  requiresApkInstall?: boolean;
   bundleUrl?: string;
   apkUrl?: string;
   notes?: string;
@@ -29,6 +33,24 @@ const DEFAULT_APK_URL =
   'https://github.com/virahitvin8/chitram-family-app/releases/latest/download/FamilyPlayer.apk';
 
 const APPLIED_OTA_VERSION_KEY = 'fp_applied_ota_version';
+
+const ALLOWED_OTA_HOSTS = new Set([
+  'virahitvin8.github.io',
+  'github.com',
+  'objects.githubusercontent.com',
+  'release-assets.githubusercontent.com',
+  'aorljuausaulfewubqze.supabase.co',
+]);
+
+export function isTrustedOtaUrl(rawUrl: string | undefined): boolean {
+  if (!rawUrl) return false;
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === 'https:' && ALLOWED_OTA_HOSTS.has(parsed.hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+}
 
 function compareVersions(a: string, b: string): number {
   const pa = a.replace(/^v/i, '').split('.').map((n) => parseInt(n, 10) || 0);
@@ -67,50 +89,52 @@ export async function checkForOtaUpdate(autoApply = true): Promise<OtaCheckResul
   let sbManifest: OtaManifest | null = null;
   let pagesManifest: OtaManifest | null = null;
 
-  // 1. Check Supabase app_config FIRST (works even when GitHub repo is Private / Pages 404s)
   try {
     const { data } = await supabase
       .from('app_config')
       .select('key, value')
-      .in('key', ['latest_version', 'ota_version', 'ota_bundle_url', 'apk_download_url']);
+      .in('key', [
+        'latest_version',
+        'ota_version',
+        'min_native_version_code',
+        'ota_sha256',
+        'ota_bundle_url',
+        'apk_download_url',
+      ]);
 
     if (data && data.length > 0) {
       const map = Object.fromEntries(data.map((r: any) => [r.key, String(r.value)]));
       const sbVersion = map.ota_version || map.latest_version;
-      if (sbVersion) {
+      if (sbVersion && isTrustedOtaUrl(map.ota_bundle_url)) {
         sbManifest = {
           version: sbVersion,
-          bundleUrl: map.ota_bundle_url || '',
-          apkUrl: map.apk_download_url || DEFAULT_APK_URL,
+          bundleUrl: map.ota_bundle_url,
+          minNativeVersionCode: Number(map.min_native_version_code) || undefined,
+          sha256: map.ota_sha256 || undefined,
+          apkUrl: isTrustedOtaUrl(map.apk_download_url) ? map.apk_download_url : DEFAULT_APK_URL,
         };
       }
     }
   } catch {}
 
-  // 2. Also try GitHub Pages ota-manifest.json as secondary source
   try {
-    const res = await fetch(`${DEFAULT_MANIFEST_URL}?t=${Date.now()}`, { cache: 'no-store' });
-    if (res.ok) {
-      pagesManifest = (await res.json()) as OtaManifest;
+    if (isTrustedOtaUrl(DEFAULT_MANIFEST_URL)) {
+      const res = await fetch(`${DEFAULT_MANIFEST_URL}?t=${Date.now()}`, { cache: 'no-store' });
+      if (res.ok) {
+        const parsed = (await res.json()) as OtaManifest;
+        if (parsed && isTrustedOtaUrl(parsed.bundleUrl)) {
+          pagesManifest = parsed;
+        }
+      }
     }
   } catch {}
 
-  // Pick whichever manifest has the highest semver version
   let manifest: OtaManifest | null = null;
   if (sbManifest && pagesManifest?.version) {
     manifest =
       compareVersions(pagesManifest.version, sbManifest.version) > 0
-        ? {
-            ...pagesManifest,
-            bundleUrl: pagesManifest.bundleUrl || sbManifest.bundleUrl,
-            apkUrl: pagesManifest.apkUrl || sbManifest.apkUrl || DEFAULT_APK_URL,
-          }
-        : {
-            ...sbManifest,
-            bundleUrl: sbManifest.bundleUrl || pagesManifest.bundleUrl,
-            apkUrl: sbManifest.apkUrl || pagesManifest.apkUrl || DEFAULT_APK_URL,
-            notes: pagesManifest.notes,
-          };
+        ? pagesManifest
+        : { ...sbManifest, notes: pagesManifest.notes };
   } else {
     manifest = sbManifest || pagesManifest;
   }
@@ -136,8 +160,17 @@ export async function checkForOtaUpdate(autoApply = true): Promise<OtaCheckResul
     };
   }
 
-  // 3. On Capacitor Android, download & apply OTA web bundle automatically without reinstalling APK!
-  if (autoApply && Capacitor.isNativePlatform() && manifest.bundleUrl) {
+  // Verify installed native shell compatibility (Android permissions/Media3 require APK upgrade if below minNativeVersionCode)
+  let requiresApkInstall = false;
+  if (Capacitor.isNativePlatform() && manifest.minNativeVersionCode) {
+    const nativeInfo = await getNativeAppInfo();
+    const installedCode = nativeInfo?.versionCode ?? NATIVE_VERSION_CODE;
+    if (installedCode < manifest.minNativeVersionCode) {
+      requiresApkInstall = true;
+    }
+  }
+
+  if (!requiresApkInstall && autoApply && Capacitor.isNativePlatform() && isTrustedOtaUrl(manifest.bundleUrl)) {
     try {
       const downloaded = await CapacitorUpdater.download({
         url: manifest.bundleUrl,
@@ -156,15 +189,14 @@ export async function checkForOtaUpdate(autoApply = true): Promise<OtaCheckResul
           appliedOta: true,
         };
       }
-    } catch {
-      // Fall back to UpdateBanner / APK link if OTA zip failed
-    }
+    } catch {}
   }
 
   return {
     currentVersion,
     latestVersion: manifest.version,
     updateAvailable: true,
+    requiresApkInstall,
     bundleUrl: manifest.bundleUrl,
     apkUrl: manifest.apkUrl || DEFAULT_APK_URL,
     notes: manifest.notes,
@@ -178,8 +210,8 @@ export async function applyInAppOtaAndReload(
 ): Promise<{ ok: boolean; error?: string }> {
   try {
     if (Capacitor.isNativePlatform()) {
-      if (!bundleUrl) {
-        return { ok: false, error: 'No OTA bundle URL available.' };
+      if (!bundleUrl || !isTrustedOtaUrl(bundleUrl)) {
+        return { ok: false, error: 'Untrusted or missing OTA bundle URL.' };
       }
       const downloaded = await CapacitorUpdater.download({
         url: bundleUrl,
@@ -198,7 +230,6 @@ export async function applyInAppOtaAndReload(
       return { ok: true };
     }
 
-    // PWA / Web: clear service worker caches and reload
     if (typeof window !== 'undefined' && 'caches' in window) {
       const keys = await caches.keys();
       await Promise.all(keys.map((k) => caches.delete(k)));

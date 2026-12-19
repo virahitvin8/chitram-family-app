@@ -1,0 +1,18 @@
+# FamilyPlayer — Known Failures & Verification Log
+
+| ID | Baseline Symptom (`v3.0.28`) | Verified Root Cause & Resolution | Status |
+|---|---|---|---|
+| KF-01 | Audio/video call rings indefinitely or fails with permission denied | Fixed `MainActivity.java` (stopped wiping Capacitor `BridgeWebChromeClient`, added `FamilyPlayerNativePlugin` runtime media/location permissions), moved WebRTC listener into global room `GlobalCallOverlay`, added `call_sessions`, Cloudflare STUN/TURN `turn-credentials` Edge Function, and FCM `pushService` / `send-call-push`. Requires APK install (`nativeVersionCode: 4`) + optional TURN/FCM secrets for background wake & strict NAT relay. | `IMPLEMENTED` |
+| KF-02 | Uploaded movies fail built-in player, Downloads fake success, VLC fails | Identified live `movies` URLs were ToffeeShare web pages (`toffeeshare.com/c/...`). Classified P2P pages cleanly as `external_transfer`, added stage-tagged player diagnostics + native AndroidX Media3 ExoPlayer (`NativePlayerActivity`), verified `DownloadManager` byte completion before recording offline, and native PackageManager check in `openExternalPlayer`. | `IMPLEMENTED` |
+| KF-03 | OTA "Check for Updates" reports up to date or fails silently | Fixed `ota-bundles` storage bucket creation inside `003` migration + service-role-only CI publication in `build-apk.yml`, added trusted OTA host checks + `minNativeVersionCode` APK gating in `otaService.ts`, and unified `src/app/version.json` (`3.1.0` / native code `4`). | `IMPLEMENTED` |
+| KF-04 | `ReelUploader` failed (`public.reels` 404) & no 7-day expiry | Added `family_stories` table + private `stories` storage bucket + 7-day `expires_at` + `purge_expired_stories()` + `cleanup-expired-stories` Edge Function; separated Stories UI cleanly from YouTube Shorts. | `IMPLEMENTED` |
+| KF-05 | Legacy global tables expose multi-family data (`USING (true)`) | `003_multifamily_stories_calls_games.sql` locks down legacy permissive policies (`chat_messages`, `family_users`, `app_config`, `movies`) and adds room-scoped RLS (`is_room_member(room_id)`), invite code hashing, `member_profiles`, `family_locations`, `game_rooms`. Awaiting owner execution in production Supabase SQL Editor (`SUPABASE_SERVICE_ROLE_KEY`). | `IMPLEMENTED` |
+| KF-06 | Cold-start lag (`1.5 MB` single chunk), dark signed-in UI, missing Sign Out | Split routes lazily (`index` JS dropped to `115.08 kB` / `35.34 kB` gzip), unified Living-Green tokens & `WavePanel` across all screens + Reduced Motion toggle, added Settings **Sign Out** & Multi-Family Room Switcher, removed `MovieRulzGrabber.tsx`. | `IMPLEMENTED` |
+| KF-07 | Movie catalogue cleanup | Backed up 22 movies to local `scratch/movies-backup.json` and deleted 21 non-approved rows from live `movies`, retaining only `ENE REPEAT` (`fp_1797622744297_b8s46`). | `VERIFIED` |
+| KF-08 | Keystore & Gradle passwords tracked in Git | Backed up `chitram-release.keystore` externally, uploaded keystore + passwords to GitHub Actions Secrets, scrubbed `android/app/build.gradle`, removed working keystore file, hardened `.gitignore`. (Git history rewrite deferred for owner sign-off). | `IMPLEMENTED` |
+
+## Latest Local Verification (`2026-12-19`)
+- `npm run test` (Vitest `3.2.7`): **2 test files, 11/11 tests passed** (`games.test.ts`, `securityAndMedia.test.ts`).
+- `npm run typecheck` (`tsc --noEmit`): **0 errors**.
+- `npm run build` (`vite build`): **exited 0** (`dist/` + PWAprecaching generated; initial `index` chunk `115.08 kB`).
+- `npx cap sync android` & `npx cap sync ios`: **exited 0** with all 8 Capacitor plugins matched (`8.x`).

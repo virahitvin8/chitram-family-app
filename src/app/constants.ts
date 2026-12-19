@@ -1,11 +1,12 @@
+import versionMeta from "./version.json";
 import type { Lang, Genre, Strings } from "./types";
 
-// ─── App Version ──────────────────────────────────────────────────────────────
-export const APP_VERSION = (import.meta.env.VITE_APP_VERSION as string | undefined)?.trim() || "3.0.26";
-
-// ─── Admin ────────────────────────────────────────────────────────────────────
-// Removed hard-coded admin password & family login wall per user request.
-export const ADMIN_PASSWORD = "";
+// ─── App Version (Single Source of Truth) ─────────────────────────────────────
+export const APP_VERSION = (import.meta.env.VITE_APP_VERSION as string | undefined)?.trim() || versionMeta.appVersion;
+export const MIN_NATIVE_VERSION_CODE = Number(
+  import.meta.env.VITE_MIN_NATIVE_VERSION_CODE || versionMeta.minNativeVersionCode
+);
+export const NATIVE_VERSION_CODE = versionMeta.nativeVersionCode;
 
 // ─── localStorage Keys ───────────────────────────────────────────────────────
 export const LS_MOVIES     = "chitram_movies";
@@ -23,47 +24,27 @@ export const LS_LAST_CHAT  = "chitram_last_chat_ts";
 // ─── Genres ───────────────────────────────────────────────────────────────────
 export const GENRES: Genre[] = ["Action", "Drama", "Comedy", "Romance", "Thriller", "Cartoon", "Animation", "Learning", "Other"];
 
-// ─── NGRK Families ────────────────────────────────────────────────────────────
-export const NGRK_FAMILIES = [
-  { surname: "Neelam",     color: "amber",   members: ["Akshit", "Ramesh", "Vimala"] },
-  { surname: "Gangisetty", color: "emerald", members: ["Muni Kumar", "Pardvin", "Guna Sai"] },
-  { surname: "Ramisetty",  color: "blue",    members: ["Sreenu"] },
-  { surname: "Kola",       color: "purple",  members: ["Divya", "Siva"] },
-] as const;
-
-export const NGRK_FIRST_NAMES = NGRK_FAMILIES.flatMap((f) => f.members.map((m) => m.toLowerCase()));
-export const NGRK_SURNAMES    = NGRK_FAMILIES.map((f) => f.surname.toLowerCase());
-
-export function isNGRKMember(_name: string): boolean {
-  return true;
-}
-
-export const FAMILY_COLOR: Record<string, string> = {
-  amber:   "bg-amber-500/15 text-amber-400 border-amber-500/30",
-  emerald: "bg-emerald-500/15 text-emerald-400 border-emerald-500/30",
-  blue:    "bg-blue-500/15 text-blue-400 border-blue-500/30",
-  purple:  "bg-purple-500/15 text-purple-400 border-purple-500/30",
+// ─── Multi-Family Color Accent Helper (No hard-coded surnames) ──────────────
+const COLOR_KEYS = ["emerald", "teal", "amber", "lime", "sky"] as const;
+const COLOR_HEX_MAP: Record<string, string> = {
+  emerald: "#10b981",
+  teal: "#14b8a6",
+  amber: "#f59e0b",
+  lime: "#84cc16",
+  sky: "#38bdf8",
 };
 
 export function getFamilyColor(name: string): string {
-  const lower = name.toLowerCase().trim();
-  for (const fam of NGRK_FAMILIES) {
-    if (fam.members.some(m => m.toLowerCase() === lower) || lower.includes(fam.surname.toLowerCase())) {
-      return fam.color;
-    }
+  const s = name.toLowerCase().trim();
+  let h = 0;
+  for (let i = 0; i < s.length; i++) {
+    h = (h * 31 + s.charCodeAt(i)) >>> 0;
   }
-  return "amber";
+  return COLOR_KEYS[h % COLOR_KEYS.length];
 }
 
 export function getFamilyColorHex(name: string): string {
-  const color = getFamilyColor(name);
-  const map: Record<string, string> = {
-    amber: "#f59e0b",
-    emerald: "#10b981",
-    blue: "#3b82f6",
-    purple: "#a855f7",
-  };
-  return map[color] || "#f59e0b";
+  return COLOR_HEX_MAP[getFamilyColor(name)] || "#10b981";
 }
 
 // ─── Reel Filters ─────────────────────────────────────────────────────────────

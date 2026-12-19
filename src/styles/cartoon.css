@@ -1,102 +1,134 @@
-/* FamilyPlayer — Grassy Island / Retro Cartoon Mobile-Game Theme */
+/* FamilyPlayer — Living-Green Grass & Wave Design System */
 
 :root {
-  --fp-sky-top: #0f3d5e;
-  --fp-sky-mid: #145369;
-  --fp-grass-dark: #0f3a26;
-  --fp-grass-bright: #22c55e;
-  --fp-grass-hi: #4ade80;
-  --fp-wood: #7c4a1d;
-  --fp-wood-hi: #a9692d;
+  --fp-forest-deep: #052e16;
+  --fp-forest-base: #0c291b;
+  --fp-card: #103624;
+  --fp-card-hi: #164730;
+  --fp-border: #3f7e52;
+  --fp-grass-light: #4ade80;
+  --fp-grass-mid: #22c55e;
+  --fp-grass-dark: #15803d;
   --fp-gold: #fbbf24;
   --fp-gold-deep: #d97706;
-  --fp-card: #153129;
-  --fp-card-hi: #1d4438;
-  --fp-border: #3e7a4e;
+  --fp-danger: #e11d48;
+  --fp-text: #f8fafc;
+  --fp-text-muted: #cbead5;
 }
 
 body {
   font-family: 'Nunito', system-ui, -apple-system, sans-serif;
-  background: linear-gradient(180deg, #052e16 0%, #166534 35%, #22c55e 55%, #15803d 78%, #052e16 100%) !important;
-  color: #f8fafc !important;
+  background: linear-gradient(
+    180deg,
+    #052e16 0%,
+    #0f4c29 28%,
+    #15803d 56%,
+    #14532d 80%,
+    #052e16 100%
+  ) fixed !important;
+  color: var(--fp-text) !important;
+  min-height: 100vh;
 }
 
 h1, h2, h3, button {
   font-family: 'Fredoka', 'Nunito', system-ui, sans-serif;
 }
 
-/* Override dark flat surfaces with lush grassy-island cartoon cards */
+/* Unify legacy dark utilities seamlessly into Living-Green tokens */
 .bg-\[\#0B0B0F\],
 .bg-\[\#0B0B0F\]\/90,
 .bg-\[\#0B0B0F\]\/95 {
-  background-color: rgba(12, 41, 27, 0.92) !important;
+  background-color: rgba(8, 34, 21, 0.94) !important;
 }
 
 .bg-\[\#111117\],
 .bg-\[\#111117\]\/95 {
-  background: #0c291b !important;
+  background: linear-gradient(180deg, #0b3320 0%, #072617 100%) !important;
 }
 
 .bg-\[\#16161D\] {
-  background: #0c291b !important;
+  background: rgba(16, 54, 36, 0.94) !important;
 }
 
 .bg-\[\#20202A\] {
-  background: #133d28 !important;
+  background: #164730 !important;
 }
 
 .border-\[\#272733\] {
-  border-color: #3f7e52 !important;
+  border-color: var(--fp-border) !important;
 }
 
-/* Playful chunky cartoon buttons */
+.text-\[\#A1A1AA\] {
+  color: var(--fp-text-muted) !important;
+}
+
+.text-\[\#F4F4F6\] {
+  color: var(--fp-text) !important;
+}
+
+/* Tactile button feel */
 button, a[class*="rounded-"] {
-  transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.14s ease, filter 0.14s ease;
+  transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.14s ease, background-color 0.14s ease;
 }
 
 button:active:not(:disabled) {
-  transform: translateY(2px) scale(0.97);
-}
-
-.bg-\[\#E50914\] {
-  background: linear-gradient(180deg, #fb7185 0%, #e11d48 52%, #be123c 100%) !important;
-  box-shadow: 0 4px 0 #881337, inset 0 2px 0 rgba(255, 255, 255, 0.35);
+  transform: translateY(1px) scale(0.98);
 }
 
 .bg-\[\#22C55E\] {
   background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%) !important;
-  box-shadow: 0 4px 0 #14532d, inset 0 2px 0 rgba(255, 255, 255, 0.4);
+  box-shadow: 0 4px 0 #14532d, inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
 .bg-\[\#3B82F6\] {
-  background: linear-gradient(180deg, #38bdf8 0%, #2563eb 100%) !important;
-  box-shadow: 0 4px 0 #1e3a8a, inset 0 2px 0 rgba(255, 255, 255, 0.38);
+  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%) !important;
+  box-shadow: 0 4px 0 #075985, inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
 .bg-\[\#F59E0B\] {
-  background: linear-gradient(180deg, #fde047 0%, #f59e0b 100%) !important;
-  box-shadow: 0 4px 0 #92400e, inset 0 2px 0 rgba(255, 255, 255, 0.45);
+  background: linear-gradient(180deg, #fde047 0%, #d97706 100%) !important;
+  box-shadow: 0 4px 0 #78350f, inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
 
-/* Text readability */
-.text-\[\#A1A1AA\] {
-  color: #b7e4c7 !important;
+/* Replace legacy Netflix-red CTA fills on signed-in nav/pills with vibrant leaf-green (except explicit hangup/danger classes) */
+.bg-\[\#E50914\]:not(.fp-danger) {
+  background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%) !important;
+  color: #052e16 !important;
+  box-shadow: 0 4px 0 #14532d, inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
 
-.text-\[\#F4F4F6\] {
-  color: #f8fafc !important;
+.fp-wave-hero {
+  background: linear-gradient(135deg, #22c55e 0%, #16a34a 45%, #0f5132 100%);
+  border: 1px solid rgba(134, 239, 172, 0.42);
+  box-shadow: 0 14px 32px -12px rgba(5, 46, 22, 0.85);
 }
 
-/* Animations (respects prefers-reduced-motion) */
+.fp-glass-green {
+  background: linear-gradient(160deg, rgba(22, 71, 48, 0.92) 0%, rgba(10, 41, 26, 0.95) 100%);
+  border: 1px solid rgba(74, 222, 128, 0.28);
+}
+
+/* Organic Animations */
 @keyframes fp-float {
   0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-9px); }
+  50% { transform: translateY(-7px); }
 }
 
 @keyframes fp-cloud-drift {
-  0% { transform: translateX(-18px); }
-  50% { transform: translateX(18px); }
-  100% { transform: translateX(-18px); }
+  0% { transform: translateX(-14px); }
+  50% { transform: translateX(14px); }
+  100% { transform: translateX(-14px); }
+}
+
+@keyframes fp-wave-glide {
+  0% { transform: translateX(0); }
+  50% { transform: translateX(-4%); }
+  100% { transform: translateX(0); }
+}
+
+@keyframes fp-logo-jump {
+  0%, 100% { transform: translateY(0) scale(1); }
+  45% { transform: translateY(-16px) scale(1.06); }
 }
 
 @keyframes fp-pop-in {
@@ -104,46 +136,11 @@ button:active:not(:disabled) {
   100% { transform: scale(1); opacity: 1; }
 }
 
-.fp-float {
-  animation: none;
-}
-
-.fp-cloud {
-  animation: none;
-}
-
-.fp-pop {
-  animation: fp-pop-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
-}
-
 @keyframes fp-hill-sway {
   0%, 100% { transform: translate3d(0, 0, 0); }
   50% { transform: translate3d(-10px, 4px, 0); }
 }
 
-.fp-welcome-float {
-  animation: fp-float 3.4s ease-in-out infinite;
-  will-change: transform;
-}
-
-.fp-welcome-cloud {
-  animation: fp-cloud-drift 8s ease-in-out infinite;
-  will-change: transform;
-}
-
-.fp-welcome-hill {
-  animation: fp-hill-sway 6s ease-in-out infinite;
-  will-change: transform;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .fp-float, .fp-cloud, .fp-pop, .fp-jump-logo, .fp-jump-shadow,
-  .fp-welcome-float, .fp-welcome-cloud, .fp-welcome-hill {
-    animation: none !important;
-  }
-}
-
-/* Linux / KDE-style bouncing jumping app logo loader */
 @keyframes fp-jump {
   0%, 100% {
     transform: translateY(0) scaleX(1.06) scaleY(0.94);
@@ -167,6 +164,25 @@ button:active:not(:disabled) {
   }
 }
 
+.fp-pop {
+  animation: fp-pop-in 0.35s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+.fp-welcome-float {
+  animation: fp-float 3.4s ease-in-out infinite;
+  will-change: transform;
+}
+
+.fp-welcome-cloud {
+  animation: fp-cloud-drift 8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.fp-welcome-hill {
+  animation: fp-hill-sway 6s ease-in-out infinite;
+  will-change: transform;
+}
+
 .fp-jump-logo {
   animation: fp-jump 0.85s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
   will-change: transform;
@@ -175,4 +191,54 @@ button:active:not(:disabled) {
 .fp-jump-shadow {
   animation: fp-jump-shadow 0.85s ease-in-out infinite;
   will-change: transform, opacity;
+}
+
+.fp-animate-float {
+  animation: fp-float 3.4s ease-in-out infinite;
+}
+
+.fp-animate-cloud {
+  animation: fp-cloud-drift 9s ease-in-out infinite;
+}
+
+.fp-animate-wave {
+  animation: fp-wave-glide 7s ease-in-out infinite;
+}
+
+.fp-animate-jump {
+  animation: fp-logo-jump 1.05s cubic-bezier(0.34, 1.56, 0.64, 1) infinite;
+}
+
+/* Quiet Mode / OS Reduced Motion */
+@media (prefers-reduced-motion: reduce) {
+  .fp-animate-float,
+  .fp-animate-cloud,
+  .fp-animate-wave,
+  .fp-animate-jump,
+  .fp-welcome-float,
+  .fp-welcome-cloud,
+  .fp-welcome-hill,
+  .fp-jump-logo,
+  .fp-jump-shadow,
+  .fp-pop,
+  .animate-pulse,
+  .animate-bounce {
+    animation: none !important;
+  }
+}
+
+[data-reduced-motion="true"] .fp-animate-float,
+[data-reduced-motion="true"] .fp-animate-cloud,
+[data-reduced-motion="true"] .fp-animate-wave,
+[data-reduced-motion="true"] .fp-animate-jump,
+[data-reduced-motion="true"] .fp-welcome-float,
+[data-reduced-motion="true"] .fp-welcome-cloud,
+[data-reduced-motion="true"] .fp-welcome-hill,
+[data-reduced-motion="true"] .fp-jump-logo,
+[data-reduced-motion="true"] .fp-jump-shadow,
+[data-reduced-motion="true"] .fp-pop,
+[data-reduced-motion="true"] .animate-pulse,
+[data-reduced-motion="true"] .animate-bounce {
+  animation: none !important;
+  transition: none !important;
 }

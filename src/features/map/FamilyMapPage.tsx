@@ -1,37 +1,25 @@
 import { useState, useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { MapPin, Compass, Users, RefreshCw, Sparkles } from 'lucide-react';
-import { supabase } from '../../lib/supabase';
+import { Geolocation } from '@capacitor/geolocation';
+import { Compass, Users, RefreshCw, Phone, Video, ShieldAlert, PauseCircle } from 'lucide-react';
+import { ensureAnonymousAuth, supabase } from '../../lib/supabase';
 import { useAppStore } from '../../store/useAppStore';
-import { fetchRegisteredFamilyUsers } from '../../services/profilePersistenceService';
+import { useCallStore } from '../../services/callStore';
+import { requestOptInLocationPermission } from '../../services/nativeBridge';
+import WavePanel from '../../components/layout/WavePanel';
 
 interface FamilyPin {
+  userId: string;
   name: string;
   lat: number;
   lng: number;
+  accuracyM?: number;
   avatarEmoji?: string;
   avatarUrl?: string;
-  isOnline?: boolean;
-  city?: string;
+  sharingUntil: number;
   updatedAt: number;
 }
-
-const MAP_PINS_LS_KEY = 'fp_family_map_pins_v1';
-
-const FALLBACK_CITIES: { label: string; lat: number; lng: number }[] = [
-  { label: 'Hyderabad, IN', lat: 17.385, lng: 78.4867 },
-  { label: 'Bengaluru, IN', lat: 12.9716, lng: 77.5946 },
-  { label: 'Mumbai, IN', lat: 19.076, lng: 72.8777 },
-  { label: 'New Delhi, IN', lat: 28.6139, lng: 77.209 },
-  { label: 'London, UK', lat: 51.5072, lng: -0.1276 },
-  { label: 'New York, US', lat: 40.7128, lng: -74.006 },
-  { label: 'San Francisco, US', lat: 37.7749, lng: -122.4194 },
-  { label: 'Toronto, CA', lat: 43.6532, lng: -79.3832 },
-  { label: 'Dubai, UAE', lat: 25.2048, lng: 55.2708 },
-  { label: 'Singapore, SG', lat: 1.3521, lng: 103.8198 },
-  { label: 'Sydney, AU', lat: -33.8688, lng: 151.2093 },
-];
 
 function escapeHtml(str: string): string {
   return str
@@ -42,359 +30,379 @@ function escapeHtml(str: string): string {
     .replace(/'/g, '&#39;');
 }
 
-function loadSavedPins(): FamilyPin[] {
-  try {
-    const raw = localStorage.getItem(MAP_PINS_LS_KEY);
-    return raw ? (JSON.parse(raw) as FamilyPin[]) : [];
-  } catch {
-    return [];
-  }
+function roundApproxCoord(val: number): number {
+  return Math.round(val * 100) / 100; // ~1.1km precision option
 }
 
 export default function FamilyMapPage() {
-  const { userName } = useAppStore();
-  const [pins, setPins] = useState<FamilyPin[]>(loadSavedPins);
+  const { userName, userId, userAvatarEmoji, userAvatarUrl, activeRoomId, activeRoomName } =
+    useAppStore();
+  const { initiateCall } = useCallStore();
+
+  const [pins, setPins] = useState<FamilyPin[]>([]);
   const [locating, setLocating] = useState(false);
+  const [sharingActive, setSharingActive] = useState(false);
+  const [shareMinutes, setShareMinutes] = useState<15 | 60>(30 as any);
+  const [preciseMode, setPreciseMode] = useState(true);
   const [status, setStatus] = useState('');
-  const [showCityFallback, setShowCityFallback] = useState(false);
 
   const mapContainerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
   const channelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
 
-  const upsertPin = (pin: FamilyPin) => {
-    setPins((prev) => {
-      const next = [pin, ...prev.filter((p) => p.name.toLowerCase() !== pin.name.toLowerCase())];
-      try {
-        localStorage.setItem(MAP_PINS_LS_KEY, JSON.stringify(next));
-      } catch {}
-      return next;
-    });
-  };
-
-  // 1. Initialize Leaflet Map + OpenStreetMap Tiles
   useEffect(() => {
     if (!mapContainerRef.current || mapRef.current) return;
-
     const map = L.map(mapContainerRef.current, {
       zoomControl: true,
       worldCopyJump: true,
-    }).setView([20, 78], 3);
+    }).setView([18.5, 79.0], 5);
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       attribution: '&copy; OpenStreetMap contributors',
-      maxZoom: 19,
+      maxZoom: 18,
     }).addTo(map);
 
     const layer = L.layerGroup().addTo(map);
     mapRef.current = map;
     layerRef.current = layer;
 
-    const resizeTimer = window.setTimeout(() => {
-      map.invalidateSize();
-    }, 200);
-
+    const timer = window.setTimeout(() => map.invalidateSize(), 200);
     return () => {
-      window.clearTimeout(resizeTimer);
+      window.clearTimeout(timer);
       map.remove();
       mapRef.current = null;
       layerRef.current = null;
     };
   }, []);
 
-  // 2. Load real registered family users with lat/lng + subscribe to live broadcasts
-  useEffect(() => {
-    let active = true;
-    fetchRegisteredFamilyUsers()
-      .then((users) => {
-        if (!active) return;
-        const dbPins: FamilyPin[] = users
-          .filter((u: any) => typeof u.lat === 'number' && typeof u.lng === 'number')
-          .map((u: any) => ({
-            name: String(u.name || 'Family'),
-            lat: Number(u.lat),
-            lng: Number(u.lng),
-            avatarEmoji: u.avatarEmoji || u.avatar_emoji || '🌟',
-            avatarUrl: u.avatarUrl || u.avatar_url || undefined,
-            isOnline:
-              typeof u.isOnline === 'boolean'
-                ? u.isOnline
-                : Date.now() - Number(u.lastSeen || u.last_seen || 0) < 120000,
-            updatedAt: Number(u.lastSeen || u.last_seen || Date.now()),
-          }));
+  const loadRoomLocations = async () => {
+    if (!activeRoomId || activeRoomId.startsWith('local_')) {
+      setPins([]);
+      return;
+    }
+    try {
+      const uid = await ensureAnonymousAuth();
+      if (!uid) return;
+      const nowIso = new Date().toISOString();
+      const { data, error } = await supabase
+        .from('family_locations')
+        .select('*')
+        .eq('room_id', activeRoomId)
+        .eq('sharing_enabled', true)
+        .gt('sharing_until', nowIso);
 
-        if (dbPins.length > 0) {
-          setPins((prev) => {
-            const byName = new Map<string, FamilyPin>();
-            for (const p of prev) byName.set(p.name.toLowerCase(), p);
-            for (const p of dbPins) byName.set(p.name.toLowerCase(), p);
-            const merged = Array.from(byName.values());
-            try {
-              localStorage.setItem(MAP_PINS_LS_KEY, JSON.stringify(merged));
-            } catch {}
-            return merged;
-          });
+      if (!error && Array.isArray(data)) {
+        const mapped: FamilyPin[] = data.map((r: any) => ({
+          userId: String(r.user_id),
+          name: String(r.display_name || 'Member'),
+          lat: Number(r.lat),
+          lng: Number(r.lng),
+          accuracyM: r.accuracy_m ? Number(r.accuracy_m) : undefined,
+          avatarEmoji: r.avatar_emoji || '🌿',
+          avatarUrl: r.avatar_url || undefined,
+          sharingUntil: Date.parse(r.sharing_until),
+          updatedAt: Date.parse(r.updated_at),
+        }));
+        setPins(mapped);
+        setSharingActive(mapped.some((p) => p.userId === uid));
+        if (mapped.length > 0 && mapRef.current) {
+          const bounds = L.latLngBounds(mapped.map((p) => [p.lat, p.lng] as [number, number]));
+          mapRef.current.fitBounds(bounds.pad(0.35), { maxZoom: 12 });
         }
-      })
-      .catch(() => {});
-
-    const ch = supabase.channel('family_map_world', {
-      config: { broadcast: { self: false } },
-    });
-
-    ch.on('broadcast', { event: 'pin_update' }, ({ payload }) => {
-      if (payload && typeof payload === 'object' && 'name' in payload) {
-        const incoming = payload as FamilyPin;
-        upsertPin({ ...incoming, isOnline: true });
       }
-    }).subscribe();
+    } catch {}
+  };
 
+  useEffect(() => {
+    loadRoomLocations();
+    if (!activeRoomId || activeRoomId.startsWith('local_')) return;
+
+    const ch = supabase
+      .channel(`fp_room_map_${activeRoomId}`)
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'family_locations', filter: `room_id=eq.${activeRoomId}` },
+        () => {
+          loadRoomLocations();
+        }
+      )
+      .subscribe();
     channelRef.current = ch;
+
+    const purgeInterval = window.setInterval(() => {
+      const now = Date.now();
+      setPins((prev) => prev.filter((p) => p.sharingUntil > now));
+    }, 30_000);
+
     return () => {
-      active = false;
+      window.clearInterval(purgeInterval);
       supabase.removeChannel(ch);
     };
-  }, []);
+  }, [activeRoomId]);
 
-  // 3. Render custom L.divIcon markers + glowing L.polyline connections
   useEffect(() => {
     const layer = layerRef.current;
     if (!layer) return;
     layer.clearLayers();
 
-    const onlinePins = pins.filter((p) => p.isOnline || Date.now() - p.updatedAt < 120000);
-    if (onlinePins.length > 1) {
-      const coords = onlinePins.map((p) => [p.lat, p.lng] as [number, number]);
-      L.polyline(coords, {
-        color: '#38bdf8',
-        weight: 7,
-        opacity: 0.28,
-      }).addTo(layer);
-      L.polyline(coords, {
-        color: '#22c55e',
-        weight: 3,
-        opacity: 0.9,
-        dashArray: '8 6',
-      }).addTo(layer);
+    const now = Date.now();
+    const freshPins = pins.filter((p) => p.sharingUntil > now);
+
+    // Visual relationship lines between currently opted-in same-room members only
+    if (freshPins.length > 1) {
+      const coords = freshPins.map((p) => [p.lat, p.lng] as [number, number]);
+      L.polyline(coords, { color: '#4ade80', weight: 6, opacity: 0.3 }).addTo(layer);
+      L.polyline(coords, { color: '#22c55e', weight: 2.5, opacity: 0.95, dashArray: '8 6' }).addTo(layer);
     }
 
-    for (const pin of pins) {
-      const isOnline = pin.isOnline || Date.now() - pin.updatedAt < 120000;
-      const safeName = escapeHtml(pin.name.slice(0, 14));
-      const safeEmoji = escapeHtml(pin.avatarEmoji || '🌟');
+    for (const pin of freshPins) {
+      const minsAgo = Math.max(0, Math.round((now - pin.updatedAt) / 60_000));
+      const safeName = escapeHtml(pin.name.slice(0, 16));
+      const safeEmoji = escapeHtml(pin.avatarEmoji || '🌿');
       const avatarHtml = pin.avatarUrl
-        ? `<img src="${escapeHtml(pin.avatarUrl)}" alt="${safeName}" style="width:28px;height:28px;border-radius:9999px;object-fit:cover;border:2px solid #22c55e;" />`
-        : `<span style="width:28px;height:28px;border-radius:9999px;background:#163024;border:2px solid #22c55e;display:inline-flex;align-items:center;justify-content:center;font-size:15px;">${safeEmoji}</span>`;
-
-      const dotHtml = isOnline
-        ? `<span style="width:9px;height:9px;border-radius:9999px;background:#22c55e;border:1.5px solid #052e16;display:inline-block;flex-shrink:0;"></span>`
-        : '';
+        ? `<img src="${escapeHtml(pin.avatarUrl)}" alt="${safeName}" style="width:28px;height:28px;border-radius:9999px;object-fit:cover;border:2px solid #4ade80;" />`
+        : `<span style="width:28px;height:28px;border-radius:9999px;background:#103624;border:2px solid #4ade80;display:inline-flex;align-items:center;justify-content:center;font-size:14px;">${safeEmoji}</span>`;
 
       const icon = L.divIcon({
         className: 'fp-leaflet-pin',
         html: `
-          <div style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 4px;border-radius:9999px;background:rgba(11,11,15,0.92);border:2px solid ${
-            isOnline ? '#22c55e' : '#3f7e52'
-          };box-shadow:0 4px 14px rgba(0,0,0,0.45);white-space:nowrap;">
+          <div style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px 4px 4px;border-radius:9999px;background:rgba(12,41,27,0.94);border:2px solid #4ade80;box-shadow:0 4px 14px rgba(0,0,0,0.45);white-space:nowrap;">
             ${avatarHtml}
             <span style="color:#f8fafc;font-weight:800;font-size:12px;">${safeName}</span>
-            ${dotHtml}
+            <span style="color:#86efac;font-size:10px;">${minsAgo}m</span>
           </div>
         `,
-        iconSize: [140, 38],
-        iconAnchor: [70, 19],
+        iconSize: [155, 38],
+        iconAnchor: [77, 19],
       });
 
       const marker = L.marker([pin.lat, pin.lng], { icon });
       marker.bindPopup(
-        `<strong>${safeName}</strong><br/>${
-          pin.city ? escapeHtml(pin.city) : `${pin.lat.toFixed(3)}, ${pin.lng.toFixed(3)}`
-        }<br/>${isOnline ? '🟢 Online now' : 'Recently seen'}`
+        `<strong>${safeName}</strong><br/>Updated ${minsAgo === 0 ? 'just now' : `${minsAgo}m ago`}${
+          pin.accuracyM ? ` (±${pin.accuracyM}m)` : ''
+        }`
       );
       marker.addTo(layer);
     }
   }, [pins]);
 
-  const broadcastAndSavePin = async (lat: number, lng: number, city?: string) => {
-    const avatarEmoji = localStorage.getItem('fp_avatar_emoji') || '🌟';
-    const avatarUrl = localStorage.getItem('fp_avatar_url') || undefined;
-    const now = Date.now();
-
-    const pin: FamilyPin = {
-      name: userName,
-      lat,
-      lng,
-      avatarEmoji,
-      avatarUrl,
-      isOnline: true,
-      city,
-      updatedAt: now,
-    };
-
-    upsertPin(pin);
-    mapRef.current?.flyTo([lat, lng], 11, { duration: 1.4 });
-
-    try {
-      await supabase.from('family_users').upsert(
-        {
-          name: userName,
-          lat,
-          lng,
-          last_seen: now,
-        },
-        { onConflict: 'name' }
-      );
-    } catch {}
-
-    try {
-      await channelRef.current?.send({
-        type: 'broadcast',
-        event: 'pin_update',
-        payload: pin,
-      });
-    } catch {}
-
-    setStatus(`Connected ${userName}${city ? ` (${city})` : ''} on the Family World Map!`);
-  };
-
-  const handleConnectMe = () => {
+  const handleShareLocation = async () => {
     setStatus('');
-    if (!navigator.geolocation) {
-      setShowCityFallback(true);
-      setStatus('GPS not available on this device — pick your city below!');
+    if (!activeRoomId || activeRoomId.startsWith('local_')) {
+      setStatus('Join a synced family room in Settings before sharing live location.');
       return;
     }
 
     setLocating(true);
-    navigator.geolocation.getCurrentPosition(
-      async (pos) => {
-        setLocating(false);
-        setShowCityFallback(false);
-        await broadcastAndSavePin(pos.coords.latitude, pos.coords.longitude);
-      },
-      () => {
-        setLocating(false);
-        setShowCityFallback(true);
-        setStatus('Location permission denied — pick your city below to drop your pin!');
-      },
-      { enableHighAccuracy: true, timeout: 8000 }
-    );
+    try {
+      const allowed = await requestOptInLocationPermission();
+      if (!allowed) {
+        setStatus('Location permission denied. No coordinates shared.');
+        return;
+      }
+
+      let lat: number;
+      let lng: number;
+      let accuracyM: number | undefined;
+
+      try {
+        const pos = await Geolocation.getCurrentPosition({ enableHighAccuracy: preciseMode, timeout: 10000 });
+        lat = pos.coords.latitude;
+        lng = pos.coords.longitude;
+        accuracyM = Math.round(pos.coords.accuracy);
+      } catch {
+        const pos = await new Promise<GeolocationPosition>((resolve, reject) =>
+          navigator.geolocation.getCurrentPosition(resolve, reject, {
+            enableHighAccuracy: preciseMode,
+            timeout: 10000,
+          })
+        );
+        lat = pos.coords.latitude;
+        lng = pos.coords.longitude;
+        accuracyM = Math.round(pos.coords.accuracy);
+      }
+
+      if (!preciseMode) {
+        lat = roundApproxCoord(lat);
+        lng = roundApproxCoord(lng);
+        accuracyM = 1100;
+      }
+
+      const uid = userId || (await ensureAnonymousAuth());
+      if (!uid) throw new Error('Sign-in required.');
+
+      const sharingUntil = new Date(Date.now() + shareMinutes * 60_000).toISOString();
+      const { error } = await supabase.from('family_locations').upsert(
+        {
+          room_id: activeRoomId,
+          user_id: uid,
+          display_name: userName,
+          avatar_emoji: userAvatarEmoji,
+          avatar_url: userAvatarUrl || null,
+          lat,
+          lng,
+          accuracy_m: accuracyM ?? null,
+          sharing_enabled: true,
+          sharing_until: sharingUntil,
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'room_id,user_id' }
+      );
+
+      if (error) throw new Error(error.message);
+
+      setSharingActive(true);
+      mapRef.current?.flyTo([lat, lng], 12, { duration: 1.2 });
+      setStatus(`Live pin shared with ${activeRoomName || 'your family'} for ${shareMinutes} min.`);
+      loadRoomLocations();
+    } catch (err) {
+      setStatus(err instanceof Error ? err.message : 'Unable to obtain GPS fix.');
+    } finally {
+      setLocating(false);
+    }
+  };
+
+  const handleStopSharing = async () => {
+    const uid = userId || (await ensureAnonymousAuth());
+    if (uid && activeRoomId && !activeRoomId.startsWith('local_')) {
+      await supabase
+        .from('family_locations')
+        .update({ sharing_enabled: false })
+        .eq('room_id', activeRoomId)
+        .eq('user_id', uid);
+    }
+    setSharingActive(false);
+    setPins((prev) => prev.filter((p) => p.userId !== uid));
+    setStatus('Stopped sharing location immediately.');
   };
 
   return (
     <div className="space-y-5 pb-8">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold text-[#F4F4F6] flex items-center gap-2.5">
-            <Compass className="w-7 h-7 text-[#22C55E]" />
-            Family World Map
-          </h1>
-          <p className="text-sm text-[#A1A1AA] mt-0.5">
-            Real interactive OpenStreetMap showing where everyone in the family is connected.
-          </p>
-        </div>
+      <WavePanel compact>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-extrabold flex items-center gap-2.5">
+              <Compass className="w-7 h-7 text-[#fbbf24]" />
+              Connect Me — Family Map
+            </h1>
+            <p className="text-xs text-[#dcfce7] mt-0.5">
+              Opt-in GPS only • Visible strictly to {activeRoomName || 'your active family'} while timer is active
+            </p>
+          </div>
 
-        <div className="flex gap-2">
-          <button
-            onClick={handleConnectMe}
-            disabled={locating}
-            className="min-h-[52px] px-5 rounded-2xl bg-[#22C55E] text-black font-extrabold flex items-center gap-2 shadow-lg"
-          >
-            {locating ? (
-              <RefreshCw className="w-5 h-5 animate-spin" />
-            ) : (
-              <MapPin className="w-5 h-5" />
-            )}
-            {locating ? 'Locating...' : 'Connect Me'}
-          </button>
-          <button
-            onClick={() => setShowCityFallback((s) => !s)}
-            className="min-h-[52px] px-4 rounded-2xl bg-[#20202A] border border-[#272733] text-[#F4F4F6] font-bold text-sm"
-          >
-            Pick City
-          </button>
-        </div>
-      </div>
-
-      {status && (
-        <div className="rounded-xl bg-[#22C55E]/15 border border-[#22C55E]/30 px-4 py-3 text-sm text-[#22C55E] font-semibold flex items-center gap-2">
-          <Sparkles className="w-5 h-5 flex-shrink-0" />
-          <span>{status}</span>
-        </div>
-      )}
-
-      {showCityFallback && (
-        <div className="rounded-2xl bg-[#16161D] border border-[#272733] p-4 space-y-3">
-          <p className="text-xs font-bold text-[#A1A1AA] uppercase">Select Your City</p>
           <div className="flex flex-wrap gap-2">
-            {FALLBACK_CITIES.map((c) => (
+            <select
+              value={shareMinutes}
+              onChange={(e) => setShareMinutes(Number(e.target.value) as 15 | 60)}
+              className="min-h-[46px] px-3 rounded-xl bg-[#0c291b] border border-[#3f7e52] text-xs font-bold text-white"
+            >
+              <option value={15}>Share 15 min</option>
+              <option value={60}>Share 60 min</option>
+            </select>
+
+            <button
+              onClick={() => setPreciseMode(!preciseMode)}
+              className="min-h-[46px] px-3 rounded-xl bg-[#0c291b] border border-[#3f7e52] text-xs font-bold text-[#86efac]"
+            >
+              {preciseMode ? 'Precise GPS' : 'Approx (~1km)'}
+            </button>
+
+            <button
+              onClick={handleShareLocation}
+              disabled={locating}
+              className="min-h-[46px] px-4 rounded-xl bg-[#22C55E] text-[#052e16] font-extrabold text-xs flex items-center gap-1.5"
+            >
+              <RefreshCw className={`w-4 h-4 ${locating ? 'animate-spin' : ''}`} />
+              {locating ? 'Locating...' : 'Detect & Share Location'}
+            </button>
+
+            {sharingActive && (
               <button
-                key={c.label}
-                onClick={() => {
-                  broadcastAndSavePin(c.lat, c.lng, c.label);
-                  setShowCityFallback(false);
-                }}
-                className="min-h-[48px] px-4 rounded-xl bg-[#20202A] hover:bg-[#3B82F6] text-[#F4F4F6] text-sm font-bold transition-colors"
+                onClick={handleStopSharing}
+                className="min-h-[46px] px-4 rounded-xl fp-danger bg-[#e11d48] text-white font-extrabold text-xs flex items-center gap-1.5"
               >
-                {c.label}
+                <PauseCircle className="w-4 h-4" /> Stop Sharing
               </button>
-            ))}
+            )}
           </div>
         </div>
+      </WavePanel>
+
+      {status && (
+        <p className="rounded-xl bg-[#0c291b] border border-[#3f7e52] px-4 py-2.5 text-xs font-bold text-[#86efac] flex items-center gap-2">
+          <ShieldAlert className="w-4 h-4 text-[#fbbf24]" />
+          {status}
+        </p>
       )}
 
-      {/* Real Interactive Leaflet Map */}
-      <div className="rounded-3xl overflow-hidden border-2 border-[#3f7e52] shadow-xl bg-[#0B2D3F]">
-        <div ref={mapContainerRef} className="w-full h-[380px] sm:h-[460px] z-0" />
+      {/* Map Canvas */}
+      <div className="rounded-3xl overflow-hidden border-2 border-[#3f7e52] h-[380px] sm:h-[460px] bg-[#0c291b]">
+        <div ref={mapContainerRef} className="w-full h-full z-10" />
       </div>
 
-      {/* Connected Members List */}
-      <section className="rounded-2xl bg-[#16161D] border border-[#272733] p-5 space-y-3">
-        <h2 className="font-extrabold text-[#F4F4F6] flex items-center gap-2">
-          <Users className="w-5 h-5 text-[#fbbf24]" />
-          Connected Family Pins ({pins.length})
-        </h2>
+      {/* Same-Family Live Members + Consent-Respecting Call Action */}
+      <section className="rounded-2xl fp-glass-green p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-extrabold text-white flex items-center gap-2">
+            <Users className="w-4 h-4 text-[#4ade80]" />
+            Active Shared Pins ({pins.length})
+          </h2>
+          <span className="text-[11px] text-[#cbead5]">
+            Lines show active room proximity only; calls still ring &amp; wait for Accept.
+          </span>
+        </div>
+
         {pins.length === 0 ? (
-          <p className="text-sm text-[#A1A1AA]">
-            No pins dropped yet. Tap <strong>Connect Me</strong> above to appear on the map!
+          <p className="text-xs text-[#cbead5]">
+            No members in {activeRoomName || 'this room'} are sharing live GPS right now. Tap “Detect &amp; Share Location” when you want family to see you.
           </p>
         ) : (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
             {pins.map((pin) => (
-              <button
-                key={pin.name}
-                onClick={() => mapRef.current?.flyTo([pin.lat, pin.lng], 11, { duration: 1.1 })}
-                className="rounded-xl bg-[#0B0B0F] border border-[#272733] hover:border-[#22C55E] p-3.5 flex items-center justify-between gap-2 text-left"
+              <div
+                key={pin.userId}
+                className="rounded-xl bg-[#0c291b] border border-[#3f7e52] p-3 flex items-center justify-between gap-2"
               >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  {pin.avatarUrl ? (
-                    <img
-                      src={pin.avatarUrl}
-                      alt={pin.name}
-                      className="w-9 h-9 rounded-full object-cover border border-[#22C55E]"
-                    />
-                  ) : (
-                    <span className="w-9 h-9 rounded-full bg-[#163024] border border-[#22C55E] flex items-center justify-center text-base">
-                      {pin.avatarEmoji || '🌟'}
-                    </span>
-                  )}
-                  <div className="min-w-0">
-                    <p className="font-bold text-sm text-[#F4F4F6] truncate flex items-center gap-1.5">
-                      {pin.name}
-                      {pin.isOnline && (
-                        <span className="w-2 h-2 rounded-full bg-[#22C55E] inline-block" />
-                      )}
-                    </p>
-                    <p className="text-xs text-[#A1A1AA] truncate">
-                      {pin.city || `${pin.lat.toFixed(2)}, ${pin.lng.toFixed(2)}`}
-                    </p>
-                  </div>
+                <div className="min-w-0">
+                  <p className="text-sm font-extrabold text-white truncate">{pin.name}</p>
+                  <p className="text-[10px] text-[#86efac]">
+                    Updated {Math.max(0, Math.round((Date.now() - pin.updatedAt) / 60_000))}m ago
+                  </p>
                 </div>
-                <span className="text-[11px] font-bold text-[#22C55E] flex-shrink-0">
-                  Locate →
-                </span>
-              </button>
+                {pin.userId !== userId && (
+                  <div className="flex gap-1.5">
+                    <button
+                      onClick={() =>
+                        initiateCall({
+                          channelId: `dm:${pin.name.toLowerCase()}`,
+                          mediaType: 'audio',
+                          peerLabel: pin.name,
+                          targetName: pin.name,
+                        })
+                      }
+                      className="w-10 h-10 rounded-xl bg-[#22C55E] text-[#052e16] flex items-center justify-center"
+                      aria-label={`Voice call ${pin.name}`}
+                    >
+                      <Phone className="w-4 h-4" />
+                    </button>
+                    <button
+                      onClick={() =>
+                        initiateCall({
+                          channelId: `dm:${pin.name.toLowerCase()}`,
+                          mediaType: 'video',
+                          peerLabel: pin.name,
+                          targetName: pin.name,
+                        })
+                      }
+                      className="w-10 h-10 rounded-xl bg-[#3B82F6] text-white flex items-center justify-center"
+                      aria-label={`Video call ${pin.name}`}
+                    >
+                      <Video className="w-4 h-4" />
+                    </button>
+                  </div>
+                )}
+              </div>
             ))}
           </div>
         )}

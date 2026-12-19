@@ -1,0 +1,140 @@
+import { serve } from 'https://deno.land/std@0.224.0/http/server.ts';
+
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+};
+
+const NEWS_FEEDS = {
+  te: [
+    { source: 'ABP Desam Telugu', category: 'Telugu States', url: 'https://telugu.abplive.com/news/feed' },
+    { source: 'TV9 Telugu', category: 'Telugu States', url: 'https://tv9telugu.com/feed' },
+    { source: 'Google News తెలుగు', category: 'All', url: 'https://news.google.com/rss?hl=te&gl=IN&ceid=IN:te' },
+  ],
+  en: [
+    { source: 'Google News India', category: 'India', url: 'https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en' },
+  ],
+} as const;
+
+function decodeText(raw: string): string {
+  return raw
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/&nbsp;/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function pickTag(block: string, tag: string): string {
+  const re = new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i');
+  return block.match(re)?.[1] || '';
+}
+
+function clipWords(text: string, count = 55): string {
+  const words = text.split(/\s+/).filter(Boolean);
+  return words.length <= count ? words.join(' ') : `${words.slice(0, count).join(' ')}…`;
+}
+
+function parseRssBlocks(xml: string, sourceName: string, language: 'te' | 'en', category: string) {
+  const blocks = xml.match(/<item\b[\s\S]*?<\/item>/gi) || [];
+  return blocks.slice(0, 12).map((itemXml, idx) => {
+    const title = decodeText(pickTag(itemXml, 'title') || 'Update');
+    const linkMatch = itemXml.match(/<link>([\s\S]*?)<\/link>/i);
+    const link = decodeText(linkMatch?.[1] || 'https://news.google.com');
+    const desc = decodeText(pickTag(itemXml, 'description') || title);
+    const pubDate = decodeText(pickTag(itemXml, 'pubDate')) || new Date().toISOString();
+    const imgMatch =
+      itemXml.match(/url=["'](https?:\/\/[^"']+\.(?:jpg|jpeg|png|webp)[^"']*)["']/i) ||
+      itemXml.match(/<media:thumbnail[^>]+url=["'](https?:\/\/[^"']+)["']/i);
+    return {
+      id: `${sourceName.replace(/\s+/g, '-').toLowerCase()}-${idx}-${title.slice(0, 14)}`,
+      title,
+      summary: clipWords(desc || title, 55),
+      sourceName,
+      sourceUrl: /^https?:\/\//i.test(link) ? link : 'https://news.google.com',
+      publishedAt: pubDate,
+      language,
+      category,
+      imageUrl: imgMatch?.[1] || undefined,
+    };
+  });
+}
+
+function parseYoutubeAtom(xml: string, fallbackChannelName?: string) {
+  const entries = xml.match(/<entry\b[\s\S]*?<\/entry>/gi) || [];
+  return entries.slice(0, 15).map((entryXml) => {
+    const videoId = decodeText(pickTag(entryXml, 'yt:videoId'));
+    const title = decodeText(pickTag(entryXml, 'title') || 'YouTube Video');
+    const author = decodeText(pickTag(entryXml, 'name')) || fallbackChannelName || 'YouTube Channel';
+    const publishedAt = decodeText(pickTag(entryXml, 'published'));
+    const linkHref = entryXml.match(/<link[^>]+href=["'](https?:\/\/[^"']+)["']/i)?.[1] || '';
+    const isShort = linkHref.includes('/shorts/');
+    return {
+      id: `yt_${videoId}`,
+      title,
+      sourceType: isShort ? 'youtube_short' : 'youtube_video',
+      sourceUrl: videoId ? `https://www.youtube.com/watch?v=${videoId}` : linkHref,
+      externalId: videoId,
+      thumbnailUrl: videoId ? `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg` : undefined,
+      channelTitle: author,
+      downloadable: false,
+      createdAt: publishedAt,
+    };
+  });
+}
+
+serve(async (req) => {
+  if (req.method === 'OPTIONS') {
+    return new Response('ok', { headers: CORS_HEADERS });
+  }
+
+  try {
+    const url = new URL(req.url);
+    const body = req.method === 'POST' ? await req.json().catch(() => ({})) : {};
+    const mode = body.mode || url.searchParams.get('mode') || 'news';
+
+    if (mode === 'youtube') {
+      const channelId = String(body.channelId || url.searchParams.get('channel_id') || '').trim();
+      if (!/^UC[a-zA-Z0-9_-]{18,}$/.test(channelId)) {
+        return new Response(JSON.stringify({ items: [], error: 'Invalid YouTube channelId' }), {
+          status: 400,
+          headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+        });
+      }
+      const rssRes = await fetch(`https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(channelId)}`);
+      if (!rssRes.ok) {
+        return new Response(JSON.stringify({ items: [] }), {
+          headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+        });
+      }
+      const xml = await rssRes.text();
+      return new Response(JSON.stringify({ items: parseYoutubeAtom(xml, body.channelName) }), {
+        headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+      });
+    }
+
+    const lang = (body.language || url.searchParams.get('lang') || 'te') === 'en' ? 'en' : 'te';
+    const feeds = NEWS_FEEDS[lang];
+    const settled = await Promise.allSettled(
+      feeds.map(async (feed) => {
+        const res = await fetch(feed.url, { headers: { 'User-Agent': 'FamilyPlayerRSS/3.1' } });
+        if (!res.ok) return [];
+        const xml = await res.text();
+        return parseRssBlocks(xml, feed.source, lang, feed.category);
+      })
+    );
+
+    const merged = settled.flatMap((s) => (s.status === 'fulfilled' ? s.value : []));
+    return new Response(JSON.stringify({ items: merged }), {
+      headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+    });
+  } catch (err) {
+    return new Response(JSON.stringify({ items: [], error: String(err) }), {
+      status: 500,
+      headers: { ...CORS_HEADERS, 'Content-Type': 'application/json' },
+    });
+  }
+});

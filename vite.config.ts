@@ -27,5 +27,17 @@ export default defineConfig({
       '@': path.resolve(__dirname, './src'),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          vendor_react: ['react', 'react-dom', '@tanstack/react-query', 'zustand'],
+          vendor_supabase: ['@supabase/supabase-js'],
+          vendor_games: ['chess.js', 'boardgame.io'],
+          vendor_media: ['hls.js', '@vidstack/react'],
+        },
+      },
+    },
+  },
   assetsInclude: ['**/*.svg', '**/*.csv'],
 });

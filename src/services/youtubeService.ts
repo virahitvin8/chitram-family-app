@@ -181,16 +181,26 @@ export async function searchYouTube(
 }
 
 export async function fetchChannelRssFeed(channelId: string, channelName?: string): Promise<MediaItem[]> {
+  // 1. Primary: Supabase Edge Function YouTube Atom feed parser (0 YouTube quota, reliable CORS)
+  try {
+    const { data, error } = await supabase.functions.invoke('news-rss-proxy', {
+      body: { mode: 'youtube', channelId, channelName },
+    });
+    if (!error && Array.isArray(data?.items) && data.items.length > 0) {
+      return data.items as MediaItem[];
+    }
+  } catch {}
+
+  // 2. Secondary fallback via rss2json when Edge Function is not deployed yet
   const rssUrl = `https://www.youtube.com/feeds/videos.xml?channel_id=${encodeURIComponent(channelId)}`;
   try {
-    // Use rss2json or direct fetch if CORS allows
     const res = await fetch(
       `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(rssUrl)}`
     );
     if (!res.ok) return [];
     const data = await res.json();
     if (!Array.isArray(data.items)) return [];
-    return data.items.slice(0, 10).map((entry: any) => {
+    return data.items.slice(0, 12).map((entry: any) => {
       const link = String(entry.link || '');
       const match = link.match(/[?&]v=([a-zA-Z0-9_-]{11})/) || link.match(/\/shorts\/([a-zA-Z0-9_-]{11})/);
       const vid = match?.[1] || '';
@@ -209,4 +219,21 @@ export async function fetchChannelRssFeed(channelId: string, channelName?: strin
   } catch {
     return [];
   }
+}
+
+export async function loadCuratedFamilyFeeds(channelIds: { channelId: string; name: string }[]): Promise<MediaItem[]> {
+  const settled = await Promise.allSettled(
+    channelIds.map((ch) => fetchChannelRssFeed(ch.channelId, ch.name))
+  );
+  const all = settled.flatMap((s) => (s.status === 'fulfilled' ? s.value : []));
+  // Deduplicate by externalId / id and sort newest first
+  const seen = new Set<string>();
+  return all
+    .filter((item) => {
+      const key = item.externalId || item.id;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .sort((a, b) => Date.parse(b.createdAt || '') - Date.parse(a.createdAt || ''));
 }

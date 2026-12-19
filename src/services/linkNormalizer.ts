@@ -104,6 +104,25 @@ export function normalizeMediaLink(raw: string): NormalizedMediaLink {
     };
   }
 
+  // Web-based P2P / file-transfer pages (cannot be decoded directly by <video> or VLC)
+  if (
+    host === 'toffeeshare.com' ||
+    host.endsWith('.toffeeshare.com') ||
+    host === 'wetransfer.com' ||
+    host === 'we.tl' ||
+    host === 'send.vis.ee'
+  ) {
+    return {
+      sourceType: 'external_transfer',
+      originalUrl: url.toString(),
+      streamUrl: url.toString(),
+      downloadUrl: url.toString(),
+      downloadable: true,
+      needsExternalPlayerHint: false,
+      note: 'This is a peer-to-peer / web file transfer link (not a direct MP4/M3U8 stream). Open it in the browser while the sender keeps their share session online to receive the video file, then play locally.',
+    };
+  }
+
   const lowerPath = path.toLowerCase();
   const isMkvOrAvi = lowerPath.endsWith('.mkv') || lowerPath.endsWith('.avi');
   return {

@@ -2,25 +2,27 @@
   "appId": "com.ngrk.chitram",
   "appName": "FamilyPlayer",
   "webDir": "dist",
-  "backgroundColor": "#0B0B0F",
-  "ios": {
-    "contentInset": "always"
-  },
   "android": {
-    "backgroundColor": "#0B0B0F"
+    "allowMixedContent": false
+  },
+  "ios": {
+    "contentInset": "automatic",
+    "allowsLinkPreview": false
   },
   "plugins": {
     "SplashScreen": {
-      "launchShowDuration": 0,
-      "backgroundColor": "#0B0B0F",
-      "androidSplashResourceName": "splash",
+      "launchShowDuration": 1400,
+      "launchAutoHide": true,
+      "backgroundColor": "#0c291b",
+      "showSpinner": false,
       "androidScaleType": "CENTER_CROP"
     },
+    "PushNotifications": {
+      "presentationOptions": ["badge", "sound", "alert"]
+    },
     "CapacitorUpdater": {
-      "autoUpdate": false
+      "autoUpdate": false,
+      "statsUrl": ""
     }
-  },
-  "server": {
-    "cleartext": true
   }
 }

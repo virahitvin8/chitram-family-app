@@ -5,7 +5,7 @@ import { Virtual } from 'swiper/modules';
 import type { Swiper as SwiperInstance } from 'swiper';
 import Hls from 'hls.js';
 import 'swiper/css';
-import { Tv, Volume2, VolumeX, LayoutGrid, X, Share2, SkipForward, RefreshCw } from 'lucide-react';
+import { Tv, Volume2, VolumeX, LayoutGrid, X, Share2, SkipForward, RefreshCw, Maximize2, Minimize2 } from 'lucide-react';
 import { loadIptvChannels } from '../../services/tvService';
 import { filterChannelsForBracket } from '../../services/m3uParser';
 import { useProfileStore } from '../../store/useProfileStore';
@@ -178,6 +178,7 @@ export default function LiveTvPage() {
   const [activeIndex, setActiveIndex] = useState(0);
   const [muted, setMuted] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [fullScreen, setFullScreen] = useState(false);
   const [category, setCategory] = useState<TvCategory>('Telugu');
   const swiperRef = useRef<SwiperInstance | null>(null);
 
@@ -264,7 +265,13 @@ export default function LiveTvPage() {
   }
 
   return (
-    <div className="relative h-[calc(100dvh-132px)] md:h-[calc(100dvh-48px)] w-full rounded-3xl overflow-hidden bg-black border border-[#272733]">
+    <div
+      className={
+        fullScreen
+          ? 'fixed inset-0 z-50 w-screen h-dvh bg-black'
+          : 'relative h-[calc(100dvh-132px)] md:h-[calc(100dvh-48px)] w-full rounded-3xl overflow-hidden bg-black border border-[#3f7e52]'
+      }
+    >
       <Swiper
         direction="vertical"
         modules={[Virtual]}
@@ -321,6 +328,15 @@ export default function LiveTvPage() {
             <Share2 className="w-6 h-6" />
           </button>
         )}
+
+        <button
+          onClick={() => setFullScreen(!fullScreen)}
+          className="w-14 h-14 rounded-2xl bg-black/75 backdrop-blur-md border border-white/15 text-[#4ade80] flex items-center justify-center shadow-lg"
+          aria-label={fullScreen ? 'Compact Screen' : 'Full Screen'}
+          title={fullScreen ? 'Short Screen' : 'Full Screen'}
+        >
+          {fullScreen ? <Minimize2 className="w-6 h-6" /> : <Maximize2 className="w-6 h-6" />}
+        </button>
 
         <button
           onClick={() => setMuted(!muted)}

@@ -1,23 +1,21 @@
 import { Capacitor } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
-import { supabase } from '../lib/supabase';
+import { ensureAnonymousAuth, supabase } from '../lib/supabase';
 import type { FamilyMemberDirectory } from '../types/chat';
 
 export interface PersistedUserProfile {
+  userId?: string;
   name: string;
   avatarEmoji: string;
   avatarUrl?: string;
-  contactInfo?: string;
   deviceId: string;
-  lat?: number;
-  lng?: number;
   updatedAt?: number;
 }
 
 export const PRESET_AVATARS = {
   men: ['👑', '🦁', '🦅', '🧭', '🛡️'],
   women: ['🌸', '🌹', '🌺', '🪷', '🦋'],
-  universal: ['✨', '🌟'],
+  universal: ['🌿', '✨'],
 } as const;
 
 export const ALL_PRESET_AVATARS: string[] = [
@@ -59,28 +57,21 @@ export async function syncUserToSupabase(
 ): Promise<void> {
   const cleanName = profile.name.trim();
   if (!cleanName) return;
-  const now = Date.now();
-  const basePayload = {
-    name: cleanName,
-    avatar_emoji: profile.avatarEmoji || '✨',
-    last_seen: now,
-  };
+  const uid = await ensureAnonymousAuth();
+  if (!uid) return;
 
   try {
-    const extendedPayload: Record<string, unknown> = { ...basePayload };
-    if (profile.avatarUrl !== undefined) extendedPayload.avatar_url = profile.avatarUrl;
-    if (profile.contactInfo !== undefined) extendedPayload.contact_info = profile.contactInfo;
-    if (profile.lat !== undefined) extendedPayload.lat = profile.lat;
-    if (profile.lng !== undefined) extendedPayload.lng = profile.lng;
-
-    const { error } = await supabase
-      .from('family_users')
-      .upsert(extendedPayload, { onConflict: 'name' });
-
-    if (error) {
-      // Fallback for DBs that only have the base family_users columns
-      await supabase.from('family_users').upsert(basePayload, { onConflict: 'name' });
-    }
+    await supabase.from('member_profiles').upsert(
+      {
+        user_id: uid,
+        display_name: cleanName,
+        avatar_emoji: profile.avatarEmoji || '🌿',
+        avatar_url: profile.avatarUrl || null,
+        last_seen: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+      { onConflict: 'user_id' }
+    );
   } catch {}
 }
 
@@ -88,19 +79,15 @@ export async function saveAndPersistProfile(input: {
   name: string;
   avatarEmoji?: string;
   avatarUrl?: string;
-  contactInfo?: string;
-  lat?: number;
-  lng?: number;
 }): Promise<PersistedUserProfile> {
   const existing = getLocalProfile();
+  const uid = (await ensureAnonymousAuth()) || existing?.userId;
   const profile: PersistedUserProfile = {
+    userId: uid,
     name: input.name.trim(),
-    avatarEmoji: input.avatarEmoji || existing?.avatarEmoji || '✨',
+    avatarEmoji: input.avatarEmoji || existing?.avatarEmoji || '🌿',
     avatarUrl: input.avatarUrl !== undefined ? input.avatarUrl : existing?.avatarUrl,
-    contactInfo: input.contactInfo !== undefined ? input.contactInfo : existing?.contactInfo,
     deviceId: existing?.deviceId || getOrCreateDeviceId(),
-    lat: input.lat !== undefined ? input.lat : existing?.lat,
-    lng: input.lng !== undefined ? input.lng : existing?.lng,
     updatedAt: Date.now(),
   };
 
@@ -145,7 +132,7 @@ export async function restoreProfileOnBoot(): Promise<PersistedUserProfile | nul
         if (parsed?.name) {
           try {
             localStorage.setItem(PROFILE_LS_KEY, JSON.stringify(parsed));
-            localStorage.setItem(AVATAR_EMOJI_KEY, parsed.avatarEmoji || '✨');
+            localStorage.setItem(AVATAR_EMOJI_KEY, parsed.avatarEmoji || '🌿');
             localStorage.setItem(AVATAR_URL_KEY, parsed.avatarUrl || '');
             if (parsed.deviceId) localStorage.setItem(DEVICE_ID_KEY, parsed.deviceId);
           } catch {}
@@ -159,31 +146,56 @@ export async function restoreProfileOnBoot(): Promise<PersistedUserProfile | nul
   return null;
 }
 
-export async function fetchRegisteredFamilyUsers(): Promise<FamilyMemberDirectory[]> {
-  try {
-    const { data, error } = await supabase
-      .from('family_users')
-      .select('*')
-      .order('last_seen', { ascending: false });
+/**
+ * Queries ONLY authenticated same-family members for the active roomId.
+ * Returns empty if no active remote roomId is selected (no global directory leak).
+ */
+export async function fetchRegisteredFamilyUsers(roomId?: string): Promise<FamilyMemberDirectory[]> {
+  if (!roomId || roomId.startsWith('local_')) {
+    return [];
+  }
 
-    if (!error && data) {
-      const now = Date.now();
-      return data
-        .filter((row: any) => typeof row.name === 'string' && row.name.trim().length > 0)
-        .map((row: any) => {
-          const lastSeen = Number(row.last_seen) || 0;
-          return {
-            name: String(row.name).trim(),
-            surname: row.family_surname || undefined,
-            avatarEmoji: row.avatar_emoji || String(row.name).trim()[0]?.toUpperCase() || '👤',
-            avatarUrl: row.avatar_url || undefined,
-            lastSeen,
-            isOnline: now - lastSeen < 120000,
-            lat: typeof row.lat === 'number' ? row.lat : undefined,
-            lng: typeof row.lng === 'number' ? row.lng : undefined,
-          };
-        });
+  try {
+    const uid = await ensureAnonymousAuth();
+    if (!uid) return [];
+
+    const { data: members, error: mErr } = await supabase
+      .from('room_members')
+      .select('user_id, display_name, joined_at')
+      .eq('room_id', roomId);
+
+    if (mErr || !Array.isArray(members) || members.length === 0) {
+      return [];
     }
-  } catch {}
-  return [];
+
+    const userIds = members.map((m: any) => m.user_id).filter(Boolean);
+    const { data: profiles } = await supabase
+      .from('member_profiles')
+      .select('user_id, display_name, avatar_emoji, avatar_url, last_seen, show_presence')
+      .in('user_id', userIds);
+
+    const profileMap = new Map<string, any>();
+    for (const p of profiles || []) {
+      profileMap.set(String(p.user_id), p);
+    }
+
+    const now = Date.now();
+    return members.map((m: any) => {
+      const p = profileMap.get(String(m.user_id));
+      const name = String(p?.display_name || m.display_name || 'Family Member').trim();
+      const lastSeenMs = p?.last_seen ? new Date(p.last_seen).getTime() : Date.parse(m.joined_at || '') || 0;
+      const showPresence = p?.show_presence !== false;
+      return {
+        userId: String(m.user_id),
+        roomId,
+        name,
+        avatarEmoji: p?.avatar_emoji || '🌿',
+        avatarUrl: p?.avatar_url || undefined,
+        lastSeen: lastSeenMs,
+        isOnline: showPresence && now - lastSeenMs < 120_000,
+      };
+    });
+  } catch {
+    return [];
+  }
 }

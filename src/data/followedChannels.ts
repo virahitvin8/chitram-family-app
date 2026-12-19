@@ -9,10 +9,22 @@ export interface FollowedChannel {
 
 export const DEFAULT_FOLLOWED_CHANNELS: FollowedChannel[] = [
   {
-    channelId: 'UCYO_jab_esuFRV4b17AJtAw',
-    name: '3Blue1Brown (Math & AI Visuals)',
-    category: 'Science & Math',
-    brackets: ['explorer', 'youth', 'adult'],
+    channelId: 'UCSs9H1cyB3OHdy8wkit8ZKg',
+    name: 'ETV Telugu (Entertainment & Shows)',
+    category: 'Telugu',
+    brackets: ['explorer', 'youth', 'adult', 'senior'],
+  },
+  {
+    channelId: 'UCPXTXMecYqnRKNdqdVOGSFg',
+    name: 'TV9 Telugu Live',
+    category: 'Telugu News',
+    brackets: ['youth', 'adult', 'senior'],
+  },
+  {
+    channelId: 'UCHvoq_rGmOKJKGId1nD1V4Q',
+    name: 'Infobells Telugu (Kids Rhymes & Stories)',
+    category: 'Kids',
+    brackets: ['little', 'explorer', 'adult', 'senior'],
   },
   {
     channelId: 'UCsooa4yRKGN_zEE8iknghZA',
@@ -27,9 +39,9 @@ export const DEFAULT_FOLLOWED_CHANNELS: FollowedChannel[] = [
     brackets: ['explorer', 'youth', 'adult'],
   },
   {
-    channelId: 'UC8butISFwT-Wl7EV0hUK0BQ',
-    name: 'freeCodeCamp.org',
-    category: 'Coding',
-    brackets: ['youth', 'adult'],
+    channelId: 'UCYO_jab_esuFRV4b17AJtAw',
+    name: '3Blue1Brown (Math & AI Visuals)',
+    category: 'Science & Math',
+    brackets: ['explorer', 'youth', 'adult'],
   },
 ];

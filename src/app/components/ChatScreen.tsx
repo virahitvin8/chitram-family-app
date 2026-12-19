@@ -1,7 +1,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { Send, Reply, Image as ImageIcon, Smile, ArrowDown, X } from "lucide-react";
 import { useLang } from "../hooks";
-import { timeAgo, getFamilyColor, getFamilyColorHex, NGRK_FAMILIES } from "../constants";
+import { timeAgo, getFamilyColor, getFamilyColorHex } from "../constants";
 import type { ChatMessage, User } from "../types";
 
 interface ChatScreenProps {
@@ -35,13 +35,7 @@ function getBubbleBorder(name: string): string {
   return map[color] || "border-l-amber-500/40";
 }
 
-function getFamilySurname(name: string): string {
-  const lower = name.toLowerCase().trim();
-  for (const fam of NGRK_FAMILIES) {
-    if (fam.members.some(m => m.toLowerCase() === lower) || lower.includes(fam.surname.toLowerCase())) {
-      return fam.surname;
-    }
-  }
+function getFamilySurname(_name: string): string {
   return "";
 }
 
@@ -128,11 +122,11 @@ export default function ChatScreen({ user, messages, onSend, onSendMedia }: Chat
             <h2 className="font-['Rajdhani'] font-bold text-lg text-foreground flex items-center gap-2">
               💬 {t.chat}
               <span className="text-[10px] font-normal text-muted-foreground bg-secondary px-2 py-0.5 rounded-full">
-                NGRK Family
+                Family Group
               </span>
             </h2>
             <p className="text-[10px] text-muted-foreground mt-0.5">
-              {NGRK_FAMILIES.flatMap(f => f.members).join(" · ")}
+              Active family room members
             </p>
           </div>
           {/* Online indicator */}

@@ -14,13 +14,16 @@ export interface SharedMediaPayload {
 
 export interface ChatMessage {
   id: string;
+  room_id?: string;
   channel_id: string; // 'family_group' or 'dm:<sorted_a>__<sorted_b>'
+  sender_id?: string | null;
   sender_name: string;
   message?: string | null;
   media_url?: string | null;
   media_type?: 'image' | 'video' | 'audio' | null;
   shared_media?: SharedMediaPayload | null;
   reactions?: Record<string, string[]>; // emoji -> array of user names
+  delivery_status?: 'queued' | 'sent' | 'delivered' | 'read' | 'failed';
   timestamp: number;
   reply_to?: string | null;
 }
@@ -33,12 +36,15 @@ export interface ChatThread {
   avatar: string;
   avatarUrl?: string;
   peerName?: string;
+  peerUserId?: string;
   lastMessage?: ChatMessage;
   unreadCount: number;
   online?: boolean;
 }
 
 export interface FamilyMemberDirectory {
+  userId?: string;
+  roomId?: string;
   name: string;
   surname?: string;
   avatarEmoji: string;

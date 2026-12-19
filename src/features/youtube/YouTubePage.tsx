@@ -1,29 +1,63 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Search, Link2, Youtube, Film, PlaySquare, Sparkles } from 'lucide-react';
-import { searchYouTube } from '../../services/youtubeService';
+import { Swiper, SwiperSlide } from 'swiper/react';
+import 'swiper/css';
+import {
+  Search,
+  Link2,
+  Youtube,
+  Film,
+  PlaySquare,
+  Sparkles,
+  ExternalLink,
+  Share2,
+  ChevronDown,
+  ChevronUp,
+} from 'lucide-react';
+import { loadCuratedFamilyFeeds, searchYouTube } from '../../services/youtubeService';
+import { DEFAULT_FOLLOWED_CHANNELS } from '../../data/followedChannels';
 import { normalizeMediaLink } from '../../services/linkNormalizer';
+import { openExternalHttpUrl } from '../../services/nativeBridge';
 import { useAppStore } from '../../store/useAppStore';
+import { useProfileStore } from '../../store/useProfileStore';
 import VideoCard from '../../components/cards/VideoCard';
 import JumpingLogoLoader from '../../components/layout/JumpingLogoLoader';
+import WavePanel from '../../components/layout/WavePanel';
 
 const QUICK_TOPICS = [
   'Telugu Family Comedy',
-  'Nature 4K Relaxing',
+  'Telugu Folk & Devotional Songs',
   'Kids Bedtime Stories',
+  'Nature 4K Relaxing',
   'Home Cooking Recipes',
-  'Classical Instrumental Music',
 ];
 
 export default function YouTubePage() {
+  const { activeBracket } = useProfileStore();
   const { openWatchItem, shareToChat } = useAppStore();
   const [kind, setKind] = useState<'video' | 'short'>('video');
   const [query, setQuery] = useState('');
   const [submittedQuery, setSubmittedQuery] = useState('');
+  const [showPasteUtility, setShowPasteUtility] = useState(false);
   const [pasteUrl, setPasteUrl] = useState('');
   const [pasteError, setPasteError] = useState('');
+  const [selectedChannel, setSelectedChannel] = useState<string>('ALL');
+  const [shortSlideIndex, setShortSlideIndex] = useState(0);
 
-  const { data: ytResponse, isFetching } = useQuery({
+  const visibleChannels = useMemo(
+    () => DEFAULT_FOLLOWED_CHANNELS.filter((c) => c.brackets.includes(activeBracket)),
+    [activeBracket]
+  );
+
+  // Automatic discovery feed from followed YouTube Channel RSS (0 API quota, no URL pasting required)
+  const { data: curatedItems = [], isFetching: loadingCurated } = useQuery({
+    queryKey: ['yt-curated-rss', activeBracket],
+    queryFn: () => loadCuratedFamilyFeeds(visibleChannels),
+    staleTime: 15 * 60 * 1000,
+  });
+
+  // Search query (uses 6h youtube_search_cache first before Data API v3)
+  const { data: ytResponse, isFetching: loadingSearch } = useQuery({
     queryKey: ['yt-page-search', submittedQuery, kind],
     queryFn: () => searchYouTube(submittedQuery, kind),
     enabled: submittedQuery.length > 0,
@@ -31,7 +65,10 @@ export default function YouTubePage() {
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!query.trim()) return;
+    if (!query.trim()) {
+      setSubmittedQuery('');
+      return;
+    }
     setSubmittedQuery(query.trim());
   };
 
@@ -45,7 +82,7 @@ export default function YouTubePage() {
         normalized.sourceType !== 'youtube_short' &&
         normalized.sourceType !== 'youtube_playlist'
       ) {
-        setPasteError('Please paste a valid YouTube video, Shorts, or playlist URL / 11-char ID.');
+        setPasteError('Paste a valid YouTube video, Shorts, or playlist URL / 11-char ID.');
         return;
       }
       openWatchItem({
@@ -61,174 +98,286 @@ export default function YouTubePage() {
         notes: normalized.note,
       });
     } catch (err) {
-      setPasteError(err instanceof Error ? err.message : 'Please enter a valid YouTube URL or ID.');
+      setPasteError(err instanceof Error ? err.message : 'Enter a valid YouTube URL or ID.');
     }
   };
 
+  const baseItems = useMemo(() => {
+    if (submittedQuery && ytResponse?.items) return ytResponse.items;
+    const byChannel =
+      selectedChannel === 'ALL'
+        ? curatedItems
+        : curatedItems.filter((it) =>
+            (it.channelTitle || '').toLowerCase().includes(selectedChannel.toLowerCase())
+          );
+    if (kind === 'short') {
+      const shortsOnly = byChannel.filter((it) => it.sourceType === 'youtube_short');
+      return shortsOnly.length > 0 ? shortsOnly : byChannel.slice(0, 12);
+    }
+    return byChannel;
+  }, [submittedQuery, ytResponse, curatedItems, selectedChannel, kind]);
+
   return (
-    <div className="space-y-6 pb-8">
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-extrabold text-[#F4F4F6] flex items-center gap-2.5">
-            <Youtube className="w-7 h-7 text-[#E50914]" />
-            YouTube Family Cinema
-          </h1>
-          <p className="text-sm text-[#A1A1AA] mt-0.5">
-            Privacy-enhanced official playback (youtube-nocookie.com) for Long Videos & Shorts.
-          </p>
-        </div>
+    <div className="space-y-5 pb-8">
+      <WavePanel compact>
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-extrabold flex items-center gap-2.5">
+              <Youtube className="w-7 h-7 text-[#fb7185]" />
+              YouTube Family Browser
+            </h1>
+            <p className="text-xs text-[#dcfce7] mt-0.5">
+              Clean FamilyPlayer UI • Long Videos &amp; Vertical Shorts Discovery • Official privacy-enhanced player
+            </p>
+          </div>
 
-        {/* Toggle: Long Videos vs Shorts */}
-        <div className="flex gap-2 bg-[#16161D] border border-[#272733] p-1.5 rounded-2xl">
-          <button
-            type="button"
-            onClick={() => setKind('video')}
-            className={`min-h-[48px] px-4 rounded-xl text-sm font-bold flex items-center gap-2 transition-colors ${
-              kind === 'video' ? 'bg-[#E50914] text-white' : 'text-[#A1A1AA] hover:text-white'
-            }`}
-          >
-            <Film className="w-4 h-4" />
-            Long Videos
-          </button>
-          <button
-            type="button"
-            onClick={() => setKind('short')}
-            className={`min-h-[48px] px-4 rounded-xl text-sm font-bold flex items-center gap-2 transition-colors ${
-              kind === 'short' ? 'bg-[#E50914] text-white' : 'text-[#A1A1AA] hover:text-white'
-            }`}
-          >
-            <PlaySquare className="w-4 h-4" />
-            Shorts
-          </button>
+          <div className="flex gap-2 bg-[#0c291b]/80 border border-[#4ade80]/30 p-1 rounded-2xl">
+            <button
+              type="button"
+              onClick={() => setKind('video')}
+              className={`min-h-[46px] px-4 rounded-xl text-xs font-extrabold flex items-center gap-1.5 ${
+                kind === 'video' ? 'bg-[#22C55E] text-[#052e16]' : 'text-[#cbead5]'
+              }`}
+            >
+              <Film className="w-4 h-4" />
+              Long Videos
+            </button>
+            <button
+              type="button"
+              onClick={() => setKind('short')}
+              className={`min-h-[46px] px-4 rounded-xl text-xs font-extrabold flex items-center gap-1.5 ${
+                kind === 'short' ? 'bg-[#22C55E] text-[#052e16]' : 'text-[#cbead5]'
+              }`}
+            >
+              <PlaySquare className="w-4 h-4" />
+              Shorts Swipe
+            </button>
+          </div>
         </div>
-      </div>
+      </WavePanel>
 
-      {/* Direct YouTube URL / ID Paste (Zero Search Quota) */}
-      <form
-        onSubmit={handlePasteOpen}
-        className="rounded-2xl bg-[#16161D] border border-[#272733] p-4 space-y-2.5"
-      >
-        <label className="text-xs font-bold text-[#A1A1AA] uppercase flex items-center gap-1.5">
-          <Link2 className="w-4 h-4 text-[#22C55E]" />
-          Paste Any YouTube URL or Video ID (Zero Quota)
-        </label>
-        <div className="flex flex-wrap sm:flex-nowrap gap-2">
-          <input
-            type="text"
-            value={pasteUrl}
-            onChange={(e) => {
-              setPasteUrl(e.target.value);
-              setPasteError('');
-            }}
-            placeholder="https://youtube.com/watch?v=... or youtu.be/... or 11-char ID"
-            className="flex-1 min-w-[220px] min-h-[48px] px-4 rounded-xl bg-[#0B0B0F] border border-[#272733] text-[#F4F4F6] text-sm focus:outline-none focus:border-[#22C55E]"
-          />
-          <button
-            type="submit"
-            className="min-h-[48px] px-6 rounded-xl bg-[#22C55E] text-black font-extrabold"
-          >
-            Watch Now
-          </button>
-        </div>
-        {pasteError && <p className="text-xs font-semibold text-[#fb7185]">{pasteError}</p>}
-      </form>
-
-      {/* Search Bar */}
+      {/* Search Bar (Primary Discovery) */}
       <form onSubmit={handleSearch} className="flex gap-2">
         <div className="relative flex-1">
-          <Search className="w-5 h-5 text-[#A1A1AA] absolute left-4 top-1/2 -translate-y-1/2" />
+          <Search className="w-5 h-5 text-[#86efac] absolute left-4 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              if (!e.target.value.trim()) setSubmittedQuery('');
+            }}
             placeholder={
               kind === 'short'
-                ? 'Search family-safe YouTube Shorts...'
-                : 'Search YouTube movies, music, stories...'
+                ? 'Search Telugu & family Shorts...'
+                : 'Search YouTube Telugu shows, music, rhymes...'
             }
-            className="w-full min-h-[52px] pl-12 pr-4 rounded-2xl bg-[#16161D] border border-[#272733] text-[#F4F4F6] focus:outline-none focus:border-[#E50914]"
+            className="w-full min-h-[52px] pl-12 pr-4 rounded-2xl bg-[#103624] border border-[#3f7e52] text-[#F8FAFC] placeholder:text-[#86efac]/60 focus:outline-none focus:border-[#4ade80]"
           />
         </div>
         <button
           type="submit"
-          className="min-h-[52px] px-6 rounded-2xl bg-[#E50914] text-white font-bold"
+          className="min-h-[52px] px-5 rounded-2xl bg-[#22C55E] text-[#052e16] font-extrabold text-sm"
         >
           Search
         </button>
       </form>
 
-      {/* Quick Family Topic Chips */}
-      <div className="flex gap-2 overflow-x-auto pb-1">
-        {QUICK_TOPICS.map((topic) => (
+      {/* Followed Channels & Quick Topics */}
+      <div className="space-y-2">
+        <div className="flex gap-2 overflow-x-auto pb-1">
           <button
-            key={topic}
-            type="button"
             onClick={() => {
-              setQuery(topic);
-              setSubmittedQuery(topic);
+              setSubmittedQuery('');
+              setSelectedChannel('ALL');
             }}
-            className="min-h-[48px] px-4 rounded-xl bg-[#16161D] border border-[#272733] text-xs font-bold text-[#F4F4F6] hover:border-[#E50914] whitespace-nowrap flex items-center gap-1.5"
+            className={`min-h-[44px] px-4 rounded-xl text-xs font-extrabold whitespace-nowrap border ${
+              !submittedQuery && selectedChannel === 'ALL'
+                ? 'bg-[#22C55E] text-[#052e16] border-[#4ade80]'
+                : 'bg-[#0c291b] text-[#cbead5] border-[#3f7e52]'
+            }`}
           >
-            <Sparkles className="w-3.5 h-3.5 text-[#F59E0B]" />
-            {topic}
+            All Followed Channels
           </button>
-        ))}
+          {visibleChannels.map((ch) => (
+            <button
+              key={ch.channelId}
+              onClick={() => {
+                setSubmittedQuery('');
+                setSelectedChannel(ch.name.split('(')[0].trim());
+              }}
+              className={`min-h-[44px] px-4 rounded-xl text-xs font-bold whitespace-nowrap border ${
+                !submittedQuery &&
+                selectedChannel.toLowerCase() === ch.name.split('(')[0].trim().toLowerCase()
+                  ? 'bg-[#22C55E] text-[#052e16] border-[#4ade80]'
+                  : 'bg-[#0c291b] text-[#cbead5] border-[#3f7e52]'
+              }`}
+            >
+              {ch.name.split('(')[0].trim()}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {QUICK_TOPICS.map((topic) => (
+            <button
+              key={topic}
+              type="button"
+              onClick={() => {
+                setQuery(topic);
+                setSubmittedQuery(topic);
+              }}
+              className="min-h-[40px] px-3.5 rounded-xl bg-[#103624] border border-[#3f7e52] text-xs font-bold text-[#F8FAFC] hover:border-[#4ade80] whitespace-nowrap flex items-center gap-1.5"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#fbbf24]" />
+              {topic}
+            </button>
+          ))}
+        </div>
       </div>
 
-      {/* Results */}
-      {submittedQuery ? (
-        <section className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-lg font-extrabold text-[#F4F4F6]">
-              {kind === 'short' ? 'YouTube Shorts' : 'YouTube Videos'} for “{submittedQuery}”
-            </h2>
-            {ytResponse?.fromCache && (
-              <span className="text-xs px-2.5 py-1 rounded-lg bg-[#22C55E]/20 text-[#22C55E] font-bold">
-                Cached (0 quota)
-              </span>
-            )}
-          </div>
+      {/* Collapsible Secondary Paste Link Utility */}
+      <div className="rounded-2xl fp-glass-green overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setShowPasteUtility(!showPasteUtility)}
+          className="w-full min-h-[48px] px-4 flex items-center justify-between text-xs font-extrabold text-[#cbead5]"
+        >
+          <span className="flex items-center gap-2">
+            <Link2 className="w-4 h-4 text-[#4ade80]" />
+            Optional: Add specific YouTube link or 11-character ID
+          </span>
+          {showPasteUtility ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+        </button>
 
-          {isFetching ? (
-            <JumpingLogoLoader label="Loading YouTube..." />
-          ) : ytResponse?.errorNote ? (
-            <div className="rounded-2xl bg-[#16161D] border border-[#272733] p-5 text-sm text-[#A1A1AA]">
-              {ytResponse.errorNote}
+        {showPasteUtility && (
+          <form onSubmit={handlePasteOpen} className="p-4 pt-0 space-y-2">
+            <div className="flex flex-wrap sm:flex-nowrap gap-2">
+              <input
+                type="text"
+                value={pasteUrl}
+                onChange={(e) => {
+                  setPasteUrl(e.target.value);
+                  setPasteError('');
+                }}
+                placeholder="https://youtube.com/watch?v=... or youtu.be/... or video ID"
+                className="flex-1 min-w-[200px] min-h-[48px] px-4 rounded-xl bg-[#0c291b] border border-[#3f7e52] text-[#F8FAFC] text-sm"
+              />
+              <button
+                type="submit"
+                className="min-h-[48px] px-5 rounded-xl bg-[#22C55E] text-[#052e16] font-extrabold text-sm"
+              >
+                Watch
+              </button>
             </div>
-          ) : (ytResponse?.items || []).length === 0 ? (
-            <div className="rounded-2xl bg-[#16161D] border border-[#272733] p-6 text-center text-sm text-[#A1A1AA]">
-              No videos found. Try another search or paste a direct YouTube link above.
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {(ytResponse?.items || []).map((item) => (
-                <VideoCard
-                  key={item.id}
-                  item={item}
-                  onPlay={openWatchItem}
-                  onShare={(it) =>
-                    shareToChat({
-                      kind: 'media',
-                      id: it.id,
-                      title: it.title,
-                      subtitle: it.channelTitle || 'YouTube',
-                      url: it.sourceUrl,
-                      sourceType: it.sourceType,
-                      thumbnailUrl: it.thumbnailUrl,
-                    })
-                  }
-                />
-              ))}
-            </div>
-          )}
-        </section>
+            {pasteError && <p className="text-xs font-bold text-[#fb7185]">{pasteError}</p>}
+          </form>
+        )}
+      </div>
+
+      {/* API Note when key absent and search requested */}
+      {submittedQuery && ytResponse?.errorNote && (
+        <div className="rounded-2xl fp-glass-green p-4 text-xs text-[#fbbf24]">
+          {ytResponse.errorNote} Browse followed channel RSS videos below anytime without an API key.
+        </div>
+      )}
+
+      {/* Results View: Vertical Shorts Swipe OR Responsive Long Grid */}
+      {loadingCurated || loadingSearch ? (
+        <JumpingLogoLoader label="Loading YouTube Feeds..." />
+      ) : baseItems.length === 0 ? (
+        <div className="rounded-3xl fp-glass-green p-8 text-center text-sm text-[#cbead5]">
+          No videos matched right now. Switch back to “All Followed Channels” or clear your search.
+        </div>
+      ) : kind === 'short' ? (
+        <div className="h-[calc(100dvh-260px)] min-h-[500px] rounded-3xl overflow-hidden bg-black border border-[#3f7e52] relative">
+          <Swiper
+            direction="vertical"
+            className="w-full h-full"
+            onSlideChange={(sw) => setShortSlideIndex(sw.activeIndex)}
+          >
+            {baseItems.map((item, idx) => (
+              <SwiperSlide key={item.id} className="w-full h-full relative flex flex-col justify-between">
+                <div className="w-full h-full flex items-center justify-center bg-black">
+                  {idx === shortSlideIndex && item.externalId ? (
+                    <iframe
+                      src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(item.externalId)}?rel=0&playsinline=1&modestbranding=1`}
+                      title={item.title}
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                      className="w-full max-w-[440px] h-full min-h-[360px] border-0"
+                    />
+                  ) : (
+                    <img
+                      src={item.thumbnailUrl}
+                      alt={item.title}
+                      className="w-full max-w-[440px] h-full object-cover opacity-85"
+                    />
+                  )}
+                </div>
+
+                <div className="absolute bottom-4 left-4 right-4 z-10 flex items-end justify-between gap-3 pointer-events-none">
+                  <div className="px-4 py-2.5 rounded-2xl bg-[#0c291b]/90 border border-[#3f7e52] pointer-events-auto max-w-md">
+                    <p className="text-xs font-extrabold text-[#4ade80]">{item.channelTitle || 'YouTube'}</p>
+                    <p className="text-sm font-bold text-white line-clamp-2">{item.title}</p>
+                  </div>
+                  <div className="flex flex-col gap-2 pointer-events-auto">
+                    <button
+                      onClick={() => openWatchItem(item)}
+                      className="min-h-[44px] px-3.5 rounded-xl bg-[#22C55E] text-[#052e16] text-xs font-extrabold"
+                    >
+                      Resize Player
+                    </button>
+                    <button
+                      onClick={() => openExternalHttpUrl(item.sourceUrl)}
+                      className="min-h-[44px] px-3.5 rounded-xl bg-[#0c291b]/90 border border-[#3f7e52] text-white text-xs font-bold flex items-center gap-1"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" />
+                      YT App
+                    </button>
+                    <button
+                      onClick={() =>
+                        shareToChat({
+                          kind: 'media',
+                          id: item.id,
+                          title: item.title,
+                          subtitle: item.channelTitle || 'YouTube',
+                          url: item.sourceUrl,
+                          sourceType: item.sourceType,
+                          thumbnailUrl: item.thumbnailUrl,
+                        })
+                      }
+                      className="w-11 h-11 self-end rounded-xl bg-[#3B82F6] text-white flex items-center justify-center"
+                      aria-label="Share to Chat"
+                    >
+                      <Share2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              </SwiperSlide>
+            ))}
+          </Swiper>
+        </div>
       ) : (
-        <div className="rounded-3xl bg-[#16161D] border border-[#272733] p-8 text-center space-y-2">
-          <Youtube className="w-12 h-12 text-[#E50914] mx-auto" />
-          <h2 className="text-lg font-extrabold text-[#F4F4F6]">Search or Paste a YouTube Link</h2>
-          <p className="text-sm text-[#A1A1AA] max-w-md mx-auto">
-            Switch between Long Videos and Shorts above, tap a quick topic, or paste any YouTube URL to watch distraction-free.
-          </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {baseItems.map((item) => (
+            <VideoCard
+              key={item.id}
+              item={item}
+              onPlay={openWatchItem}
+              onShare={(it) =>
+                shareToChat({
+                  kind: 'media',
+                  id: it.id,
+                  title: it.title,
+                  subtitle: it.channelTitle || 'YouTube',
+                  url: it.sourceUrl,
+                  sourceType: it.sourceType,
+                  thumbnailUrl: it.thumbnailUrl,
+                })
+              }
+            />
+          ))}
         </div>
       )}
     </div>

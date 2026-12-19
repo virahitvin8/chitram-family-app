@@ -1,4 +1,4 @@
-name: Build PWA, OTA Bundle & Android Release APK
+name: Build PWA, OTA Bundle, Android APK & iOS Archive
 
 on:
   push:
@@ -12,7 +12,7 @@ permissions:
   id-token: write
 
 jobs:
-  build-and-release:
+  build-android-and-release:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
@@ -27,32 +27,61 @@ jobs:
       - name: Install npm dependencies
         run: npm ci
 
-      - name: Typecheck & Build Web App (Vite)
+      - name: Read Unified Version Metadata
+        id: meta
+        run: |
+          BASE_VER=$(node -e "console.log(require('./src/app/version.json').appVersion)")
+          BASE_CODE=$(node -e "console.log(require('./src/app/version.json').nativeVersionCode)")
+          MIN_NATIVE=$(node -e "console.log(require('./src/app/version.json').minNativeVersionCode)")
+          FULL_VER="${BASE_VER}-r${{ github.run_number }}"
+          # Semver-clean version aligned with monotonic CI patch or native version
+          SEM_VER="3.1.${{ github.run_number }}"
+          NATIVE_CODE=$(( BASE_CODE + github.run_number ))
+          echo "version=$SEM_VER" >> $GITHUB_OUTPUT
+          echo "native_code=$NATIVE_CODE" >> $GITHUB_OUTPUT
+          echo "min_native_code=$MIN_NATIVE" >> $GITHUB_OUTPUT
+
+      - name: Run Unit Tests, Typecheck & Build Web App (Vite)
         env:
-          VITE_APP_VERSION: 3.0.${{ github.run_number }}
+          VITE_APP_VERSION: ${{ steps.meta.outputs.version }}
+          VITE_MIN_NATIVE_VERSION_CODE: ${{ steps.meta.outputs.min_native_code }}
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           VITE_YOUTUBE_API_KEY: ${{ secrets.VITE_YOUTUBE_API_KEY }}
         run: |
+          npm run test
           npm run typecheck
           npm run build
+
+      - name: Audit dist/ for Accidental Secrets
+        run: |
+          if grep -rnE "(service_role|PRIVATE KEY|storePassword|keyPassword|CF_TURN_API_TOKEN)" dist/; then
+            echo "ERROR: Sensitive material detected inside dist/!"
+            exit 1
+          fi
 
       - name: Package OTA Bundle & Generate ota-manifest.json
         id: ota
         run: |
-          VERSION="3.0.${{ github.run_number }}"
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
+          VERSION="${{ steps.meta.outputs.version }}"
+          MIN_NATIVE="${{ steps.meta.outputs.min_native_code }}"
           (cd dist && zip -r ../familyplayer-ota-bundle.zip .)
+          SHA256=$(sha256sum familyplayer-ota-bundle.zip | awk '{print $1}')
+          BYTES=$(wc -c < familyplayer-ota-bundle.zip)
           cp familyplayer-ota-bundle.zip dist/familyplayer-ota-bundle.zip
           cat <<EOF > dist/ota-manifest.json
           {
             "version": "$VERSION",
+            "minNativeVersionCode": $MIN_NATIVE,
+            "sha256": "$SHA256",
+            "bytes": $BYTES,
             "bundleUrl": "https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/familyplayer-ota-bundle.zip",
             "apkUrl": "https://github.com/${{ github.repository }}/releases/latest/download/FamilyPlayer.apk",
             "notes": "Auto-built from commit ${{ github.sha }}",
             "publishedAt": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
           }
           EOF
+          echo "sha256=$SHA256" >> $GITHUB_OUTPUT
 
       - name: Deploy PWA & OTA Manifest to GitHub Pages
         uses: peaceiris/actions-gh-pages@v4
@@ -77,57 +106,114 @@ jobs:
           fi
           echo "sdk.dir=${ANDROID_HOME:-/usr/local/lib/android/sdk}" > android/local.properties
 
-      - name: Make gradlew executable
-        run: chmod +x android/gradlew
-
-      - name: Build Signed Android Release APK
-        working-directory: ./android
+      - name: Decode Release Keystore & Build Signed APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_VERSION_CODE: ${{ steps.meta.outputs.native_code }}
+          ANDROID_VERSION_NAME: ${{ steps.meta.outputs.version }}
+          ANDROID_KEYSTORE_FILE: release-keystore.jks
         run: |
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "ERROR: ANDROID_KEYSTORE_BASE64 secret missing!"
+            exit 1
+          fi
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/release-keystore.jks
+          chmod +x android/gradlew
+          cd android
           ./gradlew assembleRelease --no-daemon
           cp app/build/outputs/apk/release/app-release.apk ../FamilyPlayer.apk
+          rm -f app/release-keystore.jks
+
+      - name: Verify APK Signature & Metadata
+        run: |
+          APKSIGNER=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/build-tools" -name apksigner | sort -V | tail -n 1)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --verbose FamilyPlayer.apk
+          fi
 
       - name: Create GitHub Release with APK & OTA Bundle
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ steps.ota.outputs.version }}
-          name: FamilyPlayer v${{ steps.ota.outputs.version }}
+          tag_name: v${{ steps.meta.outputs.version }}
+          name: FamilyPlayer v${{ steps.meta.outputs.version }}
           draft: false
           prerelease: false
           files: |
             FamilyPlayer.apk
             familyplayer-ota-bundle.zip
           body: |
-            ## FamilyPlayer v${{ steps.ota.outputs.version }}
-            - **Automatic OTA:** Existing installed apps automatically pull the new web bundle without reinstalling.
-            - **Chitram Upgrade:** Signed with the existing Chitram release keystore (`com.ngrk.chitram`) for seamless in-place APK upgrades.
+            ## FamilyPlayer v${{ steps.meta.outputs.version }}
+            - **Native Version Code:** ${{ steps.meta.outputs.native_code }}
+            - **Min Compatible Native Code:** ${{ steps.meta.outputs.min_native_code }}
+            - **OTA SHA-256:** `${{ steps.ota.outputs.sha256 }}`
+            - **Chitram In-Place Upgrade:** Signed with preserved release identity (`com.ngrk.chitram`).
 
-      - name: Upload OTA Bundle & Sync Version to Supabase
+      - name: Upload OTA Bundle & Sync Version to Supabase (Service Role Only)
         env:
           SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          SUPABASE_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
           URL="${SUPABASE_URL:-https://aorljuausaulfewubqze.supabase.co}"
-          KEY="${SUPABASE_KEY:-$(node -e "const fs=require('fs');const s=fs.readFileSync('src/lib/supabase.ts','utf8');const m=s.match(/DEFAULT_SUPABASE_ANON_KEY\s*=\s*'([^']+)'/);if(m)process.stdout.write(m[1]);")}"
-          VERSION="${{ steps.ota.outputs.version }}"
+          if [ -z "$SUPABASE_SERVICE_ROLE_KEY" ]; then
+            echo "::notice::SUPABASE_SERVICE_ROLE_KEY secret is not configured; skipping automated Supabase Storage/app_config OTA pointer update. Add SUPABASE_SERVICE_ROLE_KEY in GitHub Secrets for one-click server OTA publication."
+            exit 0
+          fi
+          VERSION="${{ steps.meta.outputs.version }}"
+          MIN_NATIVE="${{ steps.meta.outputs.min_native_code }}"
+          SHA256="${{ steps.ota.outputs.sha256 }}"
           BUNDLE_URL="${URL}/storage/v1/object/public/ota-bundles/familyplayer-ota-bundle.zip"
           APK_URL="https://github.com/${{ github.repository }}/releases/latest/download/FamilyPlayer.apk"
           NOW_MS=$(($(date +%s) * 1000))
-          if [ -n "$KEY" ]; then
-            curl -fsSL -X POST "${URL}/storage/v1/bucket" \
-              -H "apikey: ${KEY}" \
-              -H "Authorization: Bearer ${KEY}" \
-              -H "Content-Type: application/json" \
-              -d '{"id":"ota-bundles","name":"ota-bundles","public":true}' || true
-            curl -fsSL -X POST "${URL}/storage/v1/object/ota-bundles/familyplayer-ota-bundle.zip" \
-              -H "apikey: ${KEY}" \
-              -H "Authorization: Bearer ${KEY}" \
-              -H "Content-Type: application/zip" \
-              -H "x-upsert: true" \
-              --data-binary "@familyplayer-ota-bundle.zip" || true
-            curl -fsSL -X POST "${URL}/rest/v1/app_config?on_conflict=key" \
-              -H "apikey: ${KEY}" \
-              -H "Authorization: Bearer ${KEY}" \
-              -H "Content-Type: application/json" \
-              -H "Prefer: resolution=merge-duplicates" \
-              -d "[{\"key\":\"latest_version\",\"value\":\"${VERSION}\",\"updated_at\":${NOW_MS}},{\"key\":\"ota_version\",\"value\":\"${VERSION}\",\"updated_at\":${NOW_MS}},{\"key\":\"ota_bundle_url\",\"value\":\"${BUNDLE_URL}\",\"updated_at\":${NOW_MS}},{\"key\":\"apk_download_url\",\"value\":\"${APK_URL}\",\"updated_at\":${NOW_MS}}]" || true
-          fi
+          curl -fsSL -X POST "${URL}/storage/v1/object/ota-bundles/familyplayer-ota-bundle.zip" \
+            -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "Content-Type: application/zip" \
+            -H "x-upsert: true" \
+            --data-binary "@familyplayer-ota-bundle.zip"
+          curl -fsSL -X POST "${URL}/rest/v1/app_config?on_conflict=key" \
+            -H "apikey: ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "Authorization: Bearer ${SUPABASE_SERVICE_ROLE_KEY}" \
+            -H "Content-Type: application/json" \
+            -H "Prefer: resolution=merge-duplicates" \
+            -d "[{\"key\":\"latest_version\",\"value\":\"${VERSION}\",\"updated_at\":${NOW_MS}},{\"key\":\"ota_version\",\"value\":\"${VERSION}\",\"updated_at\":${NOW_MS}},{\"key\":\"min_native_version_code\",\"value\":\"${MIN_NATIVE}\",\"updated_at\":${NOW_MS}},{\"key\":\"ota_sha256\",\"value\":\"${SHA256}\",\"updated_at\":${NOW_MS}},{\"key\":\"ota_bundle_url\",\"value\":\"${BUNDLE_URL}\",\"updated_at\":${NOW_MS}},{\"key\":\"apk_download_url\",\"value\":\"${APK_URL}\",\"updated_at\":${NOW_MS}}]"
+
+  build-ios-archive:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: 'npm'
+
+      - name: Install & Build Web Bundle
+        run: |
+          npm ci
+          npm run build
+          npx cap sync ios
+
+      - name: Build Unsigned iOS Archive (Xcode)
+        run: |
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            archive \
+            -archivePath ios/FamilyPlayer.xcarchive
+          zip -r FamilyPlayer-iOS-Unsigned-xcarchive.zip ios/FamilyPlayer.xcarchive
+
+      - name: Upload Unsigned iOS Archive Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: FamilyPlayer-iOS-Unsigned
+          path: FamilyPlayer-iOS-Unsigned-xcarchive.zip
