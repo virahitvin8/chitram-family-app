@@ -78,6 +78,7 @@ export default function ChessGame() {
   const [selectedSq, setSelectedSq] = useState<Square | null>(null);
   const [room, setRoom] = useState<GameRoomRecord | null>(null);
   const [joinCodeInput, setJoinCodeInput] = useState('');
+  const [chessTheme, setChessTheme] = useState<'peacock' | 'classic' | 'royal'>('peacock');
   const [statusMsg, setStatusMsg] = useState('');
   const [myColor, setMyColor] = useState<'w' | 'b'>('w');
 
@@ -265,18 +266,34 @@ export default function ChessGame() {
         </form>
       </div>
 
-      <div className="flex items-center justify-between text-xs font-extrabold px-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold px-2">
         <span className="text-[#fbbf24]">{gameStateLabel}</span>
         {room && <span className="text-[#4ade80]">Room: {room.join_code}</span>}
-        <button
-          onClick={() => {
-            setFen(new Chess().fen());
-            setSelectedSq(null);
-          }}
-          className="px-3 py-1.5 rounded-lg bg-[#0c291b] border border-[#3f7e52] text-[#cbead5] flex items-center gap-1"
-        >
-          <RotateCcw className="w-3.5 h-3.5" /> Reset
-        </button>
+        <div className="flex items-center gap-1.5">
+          {(['peacock', 'classic', 'royal'] as const).map((th) => (
+            <button
+              key={th}
+              type="button"
+              onClick={() => setChessTheme(th)}
+              className={`px-2.5 py-1 rounded-lg border capitalize ${
+                chessTheme === th
+                  ? 'bg-[#22C55E] text-white border-[#38bdf8]'
+                  : 'bg-[#071e30] border-[#1d6f8a] text-[#bae6fd]'
+              }`}
+            >
+              {th}
+            </button>
+          ))}
+          <button
+            onClick={() => {
+              setFen(new Chess().fen());
+              setSelectedSq(null);
+            }}
+            className="px-3 py-1.5 rounded-lg bg-[#0c291b] border border-[#3f7e52] text-[#cbead5] flex items-center gap-1"
+          >
+            <RotateCcw className="w-3.5 h-3.5" /> Reset
+          </button>
+        </div>
       </div>
 
       {statusMsg && <p className="text-xs font-bold text-[#86efac] px-2">{statusMsg}</p>}
@@ -291,7 +308,7 @@ export default function ChessGame() {
           active: chess.turn() === 'w',
         }}
         player2={{
-          name: room?.players_json?.[1]?.name || (mode === 'bot' ? 'Antigravity Bot' : 'Waiting Opponent'),
+          name: room?.players_json?.[1]?.name || (mode === 'bot' ? 'Bot' : 'Waiting Opponent'),
           badge: 'Black Pieces',
           score: `${Math.max(0, Math.round(-evaluateChessBoard(chess) / 100))} pts`,
           active: chess.turn() === 'b',
@@ -299,16 +316,16 @@ export default function ChessGame() {
         winnerName={
           chess.isCheckmate()
             ? chess.turn() === 'w'
-              ? room?.players_json?.[1]?.name || (mode === 'bot' ? 'Antigravity Bot' : 'Black')
+              ? room?.players_json?.[1]?.name || (mode === 'bot' ? 'Bot' : 'Black')
               : room?.players_json?.[0]?.name || userName || 'White'
             : null
         }
       />
 
-      {/* 3D-Styled Living-Green Chess Board */}
+      {/* 3D-Styled Chess Board with Theme Selector */}
       <div
-        className="w-full max-w-[440px] mx-auto aspect-square rounded-2xl overflow-hidden grid grid-cols-8 border-4 border-[#15803d] shadow-2xl"
-        style={{ boxShadow: '0 12px 0 #14532d, 0 22px 40px rgba(0,0,0,0.45)' }}
+        className="w-full max-w-[440px] mx-auto aspect-square rounded-2xl overflow-hidden grid grid-cols-8 border-4 border-[#1d6f8a] shadow-2xl"
+        style={{ boxShadow: '0 12px 0 #071e30, 0 22px 40px rgba(0,0,0,0.45)' }}
       >
         {ranks.map((r, rIdx) =>
           files.map((f, fIdx) => {
@@ -317,17 +334,25 @@ export default function ChessGame() {
             const isLight = (rIdx + fIdx) % 2 === 0;
             const isSel = selectedSq === sq;
             const isTarget = legalTargets.has(sq);
+            const lightCls =
+              chessTheme === 'classic'
+                ? 'bg-[#f5ebd6] text-[#1c1917]'
+                : chessTheme === 'royal'
+                  ? 'bg-[#e0e7ff] text-[#1e1b4b]'
+                  : 'bg-[#cffafe] text-[#061826]';
+            const darkCls =
+              chessTheme === 'classic'
+                ? 'bg-[#78350f] text-[#fef3c7]'
+                : chessTheme === 'royal'
+                  ? 'bg-[#312e81] text-[#e0e7ff]'
+                  : 'bg-[#0e7490] text-[#f8fafc]';
             return (
               <button
                 key={sq}
                 type="button"
                 onClick={() => handleSquareTap(sq)}
                 className={`relative flex items-center justify-center text-2xl sm:text-3xl select-none transition-colors ${
-                  isSel
-                    ? 'bg-[#fbbf24]'
-                    : isLight
-                      ? 'bg-[#dcfce7] text-[#052e16]'
-                      : 'bg-[#15803d] text-[#f8fafc]'
+                  isSel ? 'bg-[#fbbf24]' : isLight ? lightCls : darkCls
                 }`}
                 aria-label={sq}
               >

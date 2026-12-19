@@ -2,11 +2,11 @@ import { useState, useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Geolocation } from '@capacitor/geolocation';
-import { Compass, Users, RefreshCw, Phone, Video, ShieldAlert, PauseCircle } from 'lucide-react';
+import { Compass, Users, RefreshCw, Phone, Video, ShieldAlert, PauseCircle, Navigation } from 'lucide-react';
 import { ensureAnonymousAuth, supabase } from '../../lib/supabase';
 import { useAppStore } from '../../store/useAppStore';
 import { useCallStore } from '../../services/callStore';
-import { requestOptInLocationPermission } from '../../services/nativeBridge';
+import { openExternalHttpUrl, requestOptInLocationPermission } from '../../services/nativeBridge';
 import { upsertOfflineWaypoint } from '../../services/astraOfflineService';
 import { createOfflineResilientTileLayer } from '../../services/offlineMapPackService';
 import WavePanel from '../../components/layout/WavePanel';
@@ -423,38 +423,52 @@ export default function FamilyMapPage() {
                     Tap to zoom • Updated {Math.max(0, Math.round((Date.now() - pin.updatedAt) / 60_000))}m ago
                   </p>
                 </div>
-                {pin.userId !== userId && (
-                  <div className="flex gap-1.5">
-                    <button
-                      onClick={() =>
-                        initiateCall({
-                          channelId: `dm:${pin.name.toLowerCase()}`,
-                          mediaType: 'audio',
-                          peerLabel: pin.name,
-                          targetName: pin.name,
-                        })
-                      }
-                      className="w-10 h-10 rounded-xl bg-[#22C55E] text-[#052e16] flex items-center justify-center"
-                      aria-label={`Voice call ${pin.name}`}
-                    >
-                      <Phone className="w-4 h-4" />
-                    </button>
-                    <button
-                      onClick={() =>
-                        initiateCall({
-                          channelId: `dm:${pin.name.toLowerCase()}`,
-                          mediaType: 'video',
-                          peerLabel: pin.name,
-                          targetName: pin.name,
-                        })
-                      }
-                      className="w-10 h-10 rounded-xl bg-[#3B82F6] text-white flex items-center justify-center"
-                      aria-label={`Video call ${pin.name}`}
-                    >
-                      <Video className="w-4 h-4" />
-                    </button>
-                  </div>
-                )}
+                <div className="flex gap-1.5" onClick={(e) => e.stopPropagation()}>
+                  <button
+                    onClick={() =>
+                      openExternalHttpUrl(
+                        `https://www.google.com/maps/dir/?api=1&destination=${pin.lat},${pin.lng}`
+                      )
+                    }
+                    className="w-10 h-10 rounded-xl bg-[#F59E0B] text-[#061826] flex items-center justify-center"
+                    aria-label={`Directions to ${pin.name} in Google Maps`}
+                    title="Open Directions in Google Maps"
+                  >
+                    <Navigation className="w-4 h-4" />
+                  </button>
+                  {pin.userId !== userId && (
+                    <>
+                      <button
+                        onClick={() =>
+                          initiateCall({
+                            channelId: `dm:${pin.name.toLowerCase()}`,
+                            mediaType: 'audio',
+                            peerLabel: pin.name,
+                            targetName: pin.name,
+                          })
+                        }
+                        className="w-10 h-10 rounded-xl bg-[#22C55E] text-[#052e16] flex items-center justify-center"
+                        aria-label={`Voice call ${pin.name}`}
+                      >
+                        <Phone className="w-4 h-4" />
+                      </button>
+                      <button
+                        onClick={() =>
+                          initiateCall({
+                            channelId: `dm:${pin.name.toLowerCase()}`,
+                            mediaType: 'video',
+                            peerLabel: pin.name,
+                            targetName: pin.name,
+                          })
+                        }
+                        className="w-10 h-10 rounded-xl bg-[#3B82F6] text-white flex items-center justify-center"
+                        aria-label={`Video call ${pin.name}`}
+                      >
+                        <Video className="w-4 h-4" />
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
             ))}
           </div>

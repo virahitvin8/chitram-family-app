@@ -18,6 +18,7 @@ import {
   Square,
   Phone,
   Video,
+  Trash2,
 } from 'lucide-react';
 import { supabase } from '../../lib/supabase';
 import { useAppStore } from '../../store/useAppStore';
@@ -31,6 +32,7 @@ import {
   registerFamilyUserPresence,
   sendChatMessage,
   toggleChatReaction,
+  deleteChatMessage,
 } from '../../services/chatService';
 import { fetchRegisteredFamilyUsers } from '../../services/profilePersistenceService';
 import { fetchVaultItems } from '../../services/vaultService';
@@ -53,6 +55,7 @@ export default function ChatPage() {
     userName,
     activeRoomId,
     activeRoomName,
+    activeRoomRole,
     pendingShareToChat,
     clearPendingShare,
     openWatchItem,
@@ -655,6 +658,19 @@ export default function ChatPage() {
                         <Smile className="w-3.5 h-3.5" />
                         React
                       </button>
+                      {(activeRoomRole === 'owner' || msg.sender_name === userName) && (
+                        <button
+                          onClick={async () => {
+                            await deleteChatMessage(msg.id);
+                            await queryClient.invalidateQueries({ queryKey: ['chat-messages'] });
+                          }}
+                          className="text-xs text-[#fb7185] hover:text-white flex items-center gap-1 px-2 py-1 rounded-lg"
+                          title="Delete message for everyone"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                          Delete
+                        </button>
+                      )}
                     </div>
 
                     {showEmojiFor === msg.id && (

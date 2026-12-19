@@ -230,5 +230,17 @@ export function matchesTvCategory(channel: IptvChannel, selected: TvCategory): b
       channel.category === 'Hindi'
     );
   }
+  if (selected === 'Serials') {
+    const g = `${channel.group} ${channel.name}`.toLowerCase();
+    return (
+      g.includes('serial') ||
+      g.includes('zee telugu') ||
+      g.includes('star maa') ||
+      g.includes('maa tv') ||
+      g.includes('gemini') ||
+      g.includes('etv') ||
+      g.includes('sun tv')
+    );
+  }
   return false;
 }

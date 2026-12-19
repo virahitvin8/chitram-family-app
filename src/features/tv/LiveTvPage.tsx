@@ -33,6 +33,7 @@ const CATEGORIES: TvCategory[] = [
   'News',
   'Movies',
   'Music',
+  'Serials',
 ];
 
 function ActiveChannelVideo({
@@ -322,11 +323,20 @@ export default function LiveTvPage() {
   return (
     <div
       className={
-        fullScreen
-          ? 'fixed inset-0 z-50 w-screen h-dvh bg-black'
-          : 'relative h-[calc(100dvh-132px)] md:h-[calc(100dvh-48px)] w-full rounded-3xl overflow-hidden bg-black border border-[#3f7e52]'
+        landscapeMode
+          ? 'fixed inset-0 z-50 bg-black flex items-center justify-center overflow-hidden'
+          : fullScreen
+            ? 'fixed inset-0 z-50 w-screen h-dvh bg-black'
+            : 'relative h-[calc(100dvh-132px)] md:h-[calc(100dvh-48px)] w-full rounded-3xl overflow-hidden bg-black border border-[#3f7e52]'
       }
     >
+      <div
+        className={
+          landscapeMode
+            ? 'relative w-[100dvh] h-[100dvw] rotate-90 origin-center bg-black flex-shrink-0'
+            : 'relative w-full h-full'
+        }
+      >
       <Swiper
         direction="vertical"
         modules={[Virtual]}
@@ -518,6 +528,7 @@ export default function LiveTvPage() {
           </div>
         </div>
       )}
+      </div>
     </div>
   );
 }

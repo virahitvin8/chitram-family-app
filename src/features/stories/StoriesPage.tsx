@@ -12,6 +12,7 @@ import {
   Video,
 } from 'lucide-react';
 import { useAppStore } from '../../store/useAppStore';
+import { createFamilyRoom } from '../../services/familyRoomService';
 import {
   deleteFamilyStory,
   fetchFamilyStories,
@@ -24,7 +25,8 @@ import JumpingLogoLoader from '../../components/layout/JumpingLogoLoader';
 
 export default function StoriesPage() {
   const qc = useQueryClient();
-  const { userName, userId, activeRoomId, activeRoomName, shareToChat } = useAppStore();
+  const { userName, userId, activeRoomId, activeRoomName, setActiveRoom, shareToChat } = useAppStore();
+  const [creatingRoom, setCreatingRoom] = useState(false);
   const photoInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
   const voiceRecorderRef = useRef<MediaRecorder | null>(null);
@@ -198,6 +200,35 @@ export default function StoriesPage() {
       </WavePanel>
 
       {/* Story Composer */}
+      {(!activeRoomId || activeRoomId.startsWith('local_')) && (
+        <section className="rounded-2xl bg-[#071e30] border border-[#fbbf24] p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="text-xs text-[#bae6fd]">
+            <strong className="text-[#fbbf24]">One-Tap Family Room Setup:</strong> Create your synced family room first so your 7-day photos &amp; clips sync with everyone.
+          </div>
+          <button
+            type="button"
+            disabled={creatingRoom}
+            onClick={async () => {
+              setCreatingRoom(true);
+              setError('');
+              try {
+                const room = await createFamilyRoom({
+                  roomName: `${userName || 'My'} Family`,
+                  displayName: userName || 'Family Owner',
+                });
+                setActiveRoom(room);
+              } catch (err) {
+                setError(err instanceof Error ? err.message : 'Unable to create room.');
+              } finally {
+                setCreatingRoom(false);
+              }
+            }}
+            className="min-h-[44px] px-4 rounded-xl bg-[#22C55E] text-white text-xs font-extrabold"
+          >
+            {creatingRoom ? 'Creating...' : 'Create Family Room Now'}
+          </button>
+        </section>
+      )}
       <section className="rounded-2xl fp-glass-green p-4 sm:p-5 space-y-3">
         <input
           type="text"

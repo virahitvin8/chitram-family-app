@@ -11,6 +11,7 @@ export type TvCategory =
   | 'News'
   | 'Movies'
   | 'Music'
+  | 'Serials'
   | 'General';
 
 export interface IptvChannel {

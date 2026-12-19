@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Swiper, SwiperSlide } from 'swiper/react';
+import type { Swiper as SwiperInstance } from 'swiper';
 import 'swiper/css';
 import {
   Search,
@@ -15,6 +16,9 @@ import {
   ChevronUp,
   ArrowLeft,
   Settings2,
+  Heart,
+  RefreshCw,
+  ArrowDown,
 } from 'lucide-react';
 import { loadCuratedFamilyFeeds, searchYouTube } from '../../services/youtubeService';
 import { DEFAULT_FOLLOWED_CHANNELS, type FollowedChannelCategory } from '../../data/followedChannels';
@@ -62,6 +66,37 @@ export default function YouTubePage() {
   const [selectedChannel, setSelectedChannel] = useState<string>('ALL');
   const [shortSlideIndex, setShortSlideIndex] = useState(0);
   const [shortsGearOpen, setShortsGearOpen] = useState(false);
+  const shortsSwiperRef = useRef<SwiperInstance | null>(null);
+  const [likedIds, setLikedIds] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('fp_yt_liked_ids_v1') || '[]');
+    } catch {
+      return [];
+    }
+  });
+  const [likedChannels, setLikedChannels] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem('fp_yt_liked_channels_v1') || '[]');
+    } catch {
+      return [];
+    }
+  });
+
+  const toggleLikeVideo = (id: string, channelTitle?: string) => {
+    setLikedIds((prev) => {
+      const next = prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id];
+      try { localStorage.setItem('fp_yt_liked_ids_v1', JSON.stringify(next)); } catch {}
+      return next;
+    });
+    if (channelTitle) {
+      setLikedChannels((prev) => {
+        const key = channelTitle.toLowerCase();
+        const next = prev.includes(key) ? prev : [...prev, key];
+        try { localStorage.setItem('fp_yt_liked_channels_v1', JSON.stringify(next)); } catch {}
+        return next;
+      });
+    }
+  };
 
   const visibleChannels = useMemo(
     () =>
@@ -73,11 +108,12 @@ export default function YouTubePage() {
     [activeBracket, selectedSection]
   );
 
-  // Automatic discovery feed from followed YouTube Channel RSS (0 API quota, no URL pasting required)
-  const { data: curatedItems = [], isFetching: loadingCurated } = useQuery({
+  // Automatic discovery feed from followed YouTube Channel RSS (auto-refreshes every 8 min)
+  const { data: curatedItems = [], isFetching: loadingCurated, refetch: refetchCurated } = useQuery({
     queryKey: ['yt-curated-rss', activeBracket, selectedSection],
     queryFn: () => loadCuratedFamilyFeeds(visibleChannels),
-    staleTime: 15 * 60 * 1000,
+    staleTime: 4 * 60 * 1000,
+    refetchInterval: 8 * 60 * 1000,
   });
 
   // Search query (uses 6h youtube_search_cache first before Data API v3)
@@ -134,12 +170,17 @@ export default function YouTubePage() {
         : curatedItems.filter((it) =>
             (it.channelTitle || '').toLowerCase().includes(selectedChannel.toLowerCase())
           );
+    const prioritized = [...byChannel].sort((a, b) => {
+      const aLiked = likedChannels.some((ch) => (a.channelTitle || '').toLowerCase().includes(ch)) ? 1 : 0;
+      const bLiked = likedChannels.some((ch) => (b.channelTitle || '').toLowerCase().includes(ch)) ? 1 : 0;
+      return bLiked - aLiked;
+    });
     if (kind === 'short') {
-      const shortsOnly = byChannel.filter((it) => it.sourceType === 'youtube_short');
-      return shortsOnly.length > 0 ? shortsOnly : byChannel.slice(0, 12);
+      const shortsOnly = prioritized.filter((it) => it.sourceType === 'youtube_short');
+      return shortsOnly.length > 0 ? shortsOnly : prioritized.slice(0, 20);
     }
-    return byChannel;
-  }, [submittedQuery, ytResponse, curatedItems, selectedChannel, kind]);
+    return prioritized;
+  }, [submittedQuery, ytResponse, curatedItems, selectedChannel, kind, likedChannels]);
 
   return (
     <div className="space-y-5 pb-8">
@@ -355,6 +396,16 @@ export default function YouTubePage() {
 
             <button
               type="button"
+              onClick={() => refetchCurated()}
+              className="pointer-events-auto w-11 h-11 rounded-2xl bg-[#071e30]/90 backdrop-blur-md border border-[#1d6f8a] text-[#2dd4bf] flex items-center justify-center shadow-lg"
+              aria-label="Refresh Shorts Feed"
+              title="Refresh live Shorts"
+            >
+              <RefreshCw className={`w-4 h-4 ${loadingCurated ? 'animate-spin' : ''}`} />
+            </button>
+
+            <button
+              type="button"
               onClick={() => setShortsGearOpen((v) => !v)}
               className="pointer-events-auto w-11 h-11 rounded-2xl bg-[#071e30]/90 backdrop-blur-md border border-[#1d6f8a] text-[#fbbf24] flex items-center justify-center shadow-lg"
               aria-label="Change Shorts Content Category"
@@ -399,25 +450,29 @@ export default function YouTubePage() {
 
           <Swiper
             direction="vertical"
-            className="w-full h-full flex-1"
+            touchStartPreventDefault={false}
+            onSwiper={(sw) => {
+              shortsSwiperRef.current = sw;
+            }}
+            className="w-full h-full flex-1 touch-pan-y"
             onSlideChange={(sw) => setShortSlideIndex(sw.activeIndex)}
           >
             {baseItems.map((item, idx) => (
               <SwiperSlide key={item.id} className="w-full h-full relative flex flex-col justify-between">
-                <div className="w-full h-full flex items-center justify-center bg-black">
+                <div className="w-full h-full flex items-center justify-center bg-black relative">
                   {idx === shortSlideIndex && item.externalId ? (
                     <iframe
                       src={`https://www.youtube-nocookie.com/embed/${encodeURIComponent(item.externalId)}?rel=0&playsinline=1&modestbranding=1`}
                       title={item.title}
                       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                       allowFullScreen
-                      className="w-full max-w-[480px] h-full border-0"
+                      className="w-full max-w-[460px] h-[78dvh] border-0 rounded-2xl"
                     />
                   ) : (
                     <img
                       src={item.thumbnailUrl}
                       alt={item.title}
-                      className="w-full max-w-[480px] h-full object-cover opacity-85"
+                      className="w-full max-w-[460px] h-[78dvh] object-cover opacity-85 rounded-2xl"
                     />
                   )}
                 </div>
@@ -429,13 +484,22 @@ export default function YouTubePage() {
                   </div>
                   <div className="flex flex-col gap-2 pointer-events-auto">
                     <button
-                      onClick={() => {
-                        setKind('video');
-                        openWatchItem(item);
-                      }}
-                      className="min-h-[44px] px-3.5 rounded-xl bg-[#22C55E] text-white text-xs font-extrabold"
+                      onClick={() => toggleLikeVideo(item.id, item.channelTitle)}
+                      className={`min-h-[44px] px-3.5 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1 border ${
+                        likedIds.includes(item.id)
+                          ? 'bg-[#e11d48] text-white border-[#fb7185]'
+                          : 'bg-[#071e30]/90 border-[#1d6f8a] text-white'
+                      }`}
                     >
-                      Resize Player
+                      <Heart className="w-4 h-4" />
+                      {likedIds.includes(item.id) ? 'Liked' : 'Like'}
+                    </button>
+                    <button
+                      onClick={() => shortsSwiperRef.current?.slideNext()}
+                      className="min-h-[44px] px-3.5 rounded-xl bg-[#22C55E] text-white text-xs font-extrabold flex items-center justify-center gap-1"
+                    >
+                      <ArrowDown className="w-4 h-4" />
+                      Next
                     </button>
                     <button
                       onClick={() => openExternalHttpUrl(item.sourceUrl)}

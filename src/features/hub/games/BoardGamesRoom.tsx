@@ -29,6 +29,8 @@ export default function BoardGamesRoom() {
   const [room, setRoom] = useState<GameRoomRecord | null>(null);
   const [joinCode, setJoinCode] = useState('');
   const [statusMsg, setStatusMsg] = useState('');
+  const [p1TokenColor, setP1TokenColor] = useState('#38bdf8');
+  const [ludoPair, setLudoPair] = useState<[LudoColor, LudoColor]>(['emerald', 'gold']);
 
   // Snakes & Ladders state
   const [snakesState, setSnakesState] = useState(() => ({
@@ -73,14 +75,14 @@ export default function BoardGamesRoom() {
         lastRoll: roll,
         note:
           move.event === 'win'
-            ? `Antigravity Bot rolled ${roll} & reached 100!`
-            : `Antigravity Bot rolled ${roll} → square ${move.nextPos} (${move.event})`,
+            ? `Bot rolled ${roll} & reached 100!`
+            : `Bot rolled ${roll} → square ${move.nextPos} (${move.event})`,
         winnerSeat: move.event === 'win' ? 1 : null,
       });
       if (move.event === 'win') {
         notifyFamilyGroupScoreboard(
-          'Antigravity Bot',
-          `🐍 Snakes & Ladders: Antigravity Bot reached #100 against ${userName || 'Player 1'}!`
+          'Bot',
+          `🐍 Snakes & Ladders: Bot reached #100 against ${userName || 'Player 1'}!`
         );
       }
     }, 650);
@@ -310,7 +312,7 @@ export default function BoardGamesRoom() {
               active: snakesState.turnSeat === 0,
             }}
             player2={{
-              name: room?.players_json?.[1]?.name || (room ? 'Waiting Opponent' : 'Antigravity Bot'),
+              name: room?.players_json?.[1]?.name || (room ? 'Waiting Opponent' : 'Bot'),
               badge: 'Gold Token',
               score: `#${snakesState.positions[1]}/100`,
               active: snakesState.turnSeat === 1,
@@ -319,7 +321,7 @@ export default function BoardGamesRoom() {
               snakesState.winnerSeat !== null
                 ? snakesState.winnerSeat === 0
                   ? room?.players_json?.[0]?.name || userName || 'Player 1'
-                  : room?.players_json?.[1]?.name || 'Antigravity Bot'
+                  : room?.players_json?.[1]?.name || 'Bot'
                 : null
             }
           />
@@ -380,13 +382,34 @@ export default function BoardGamesRoom() {
                 >
                   <span>{num}</span>
                   <div className="flex gap-0.5">
-                    {hasP1 && <span className="w-3 h-3 rounded-full bg-[#4ade80] border border-white" />}
+                    {hasP1 && <span className="w-3 h-3 rounded-full border border-white" style={{ backgroundColor: p1TokenColor }} />}
                     {hasP2 && <span className="w-3 h-3 rounded-full bg-[#fbbf24] border border-black" />}
                     {!hasP1 && !hasP2 && (ladderTo ? '🪜' : snakeTo ? '🐍' : null)}
                   </div>
                 </div>
               );
             })}
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
+            <span className="text-[#bae6fd] font-bold">Your Token Color:</span>
+            {[
+              { name: 'Peacock Blue', hex: '#38bdf8' },
+              { name: 'Emerald', hex: '#4ade80' },
+              { name: 'Ruby', hex: '#fb7185' },
+              { name: 'Violet', hex: '#c084fc' },
+            ].map((c) => (
+              <button
+                key={c.hex}
+                type="button"
+                onClick={() => setP1TokenColor(c.hex)}
+                className={`px-2.5 py-1 rounded-full border text-[11px] font-bold flex items-center gap-1.5 ${
+                  p1TokenColor === c.hex ? 'border-white text-white bg-[#0f3f58]' : 'border-[#1d6f8a] text-[#bae6fd]'
+                }`}
+              >
+                <span className="w-3 h-3 rounded-full" style={{ backgroundColor: c.hex }} />
+                {c.name}
+              </button>
+            ))}
           </div>
         </div>
       ) : (
@@ -441,6 +464,92 @@ export default function BoardGamesRoom() {
               >
                 <RotateCcw className="w-4 h-4" />
               </button>
+            </div>
+          </div>
+
+          {/* Ludo King–style 4-Corner Classic Board + Color Selector */}
+          <div className="flex flex-wrap items-center justify-center gap-2 text-xs">
+            <span className="text-[#bae6fd] font-bold">Match Yards:</span>
+            {(
+              [
+                ['emerald', 'gold'],
+                ['sky', 'rose'],
+                ['emerald', 'rose'],
+                ['sky', 'gold'],
+              ] as [LudoColor, LudoColor][]
+            ).map((pair) => {
+              const active = ludoPair[0] === pair[0] && ludoPair[1] === pair[1];
+              return (
+                <button
+                  key={pair.join('-')}
+                  type="button"
+                  onClick={() => {
+                    setLudoPair(pair);
+                    setLudoState(createLudoInitialState(pair));
+                    setRolledValue(null);
+                  }}
+                  className={`px-3 py-1 rounded-full border capitalize font-bold ${
+                    active ? 'bg-[#22C55E] text-white border-[#38bdf8]' : 'bg-[#071e30] border-[#1d6f8a] text-[#bae6fd]'
+                  }`}
+                >
+                  {pair[0]} vs {pair[1]}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="max-w-[360px] mx-auto aspect-square rounded-2xl border-4 border-[#fbbf24] bg-[#f8fafc] p-1.5 grid grid-cols-3 grid-rows-3 gap-1 shadow-2xl">
+            <div className="rounded-xl bg-[#16a34a] p-2 grid grid-cols-2 gap-1.5 place-items-center border-2 border-[#052e16]">
+              {ludoState.tokens.emerald.map((pos, i) => (
+                <span key={i} className={`w-4 h-4 rounded-full border-2 border-white ${pos === -1 ? 'bg-[#4ade80]' : 'bg-white/30'}`} />
+              ))}
+            </div>
+            <div className="rounded-lg bg-[#e2e8f0] grid grid-cols-3 grid-rows-6 gap-0.5 p-0.5 text-[8px] font-black text-[#0f172a]">
+              {Array.from({ length: 18 }).map((_, i) => (
+                <div key={i} className={`flex items-center justify-center rounded-sm ${i % 3 === 1 && i > 2 ? 'bg-[#facc15]' : 'bg-white'}`}>
+                  {i === 6 ? '★' : ''}
+                </div>
+              ))}
+            </div>
+            <div className="rounded-xl bg-[#eab308] p-2 grid grid-cols-2 gap-1.5 place-items-center border-2 border-[#713f12]">
+              {ludoState.tokens.gold.map((pos, i) => (
+                <span key={i} className={`w-4 h-4 rounded-full border-2 border-white ${pos === -1 ? 'bg-[#fef08a]' : 'bg-white/30'}`} />
+              ))}
+            </div>
+            <div className="rounded-lg bg-[#e2e8f0] grid grid-cols-6 grid-rows-3 gap-0.5 p-0.5 text-[8px] font-black text-[#0f172a]">
+              {Array.from({ length: 18 }).map((_, i) => (
+                <div key={i} className={`flex items-center justify-center rounded-sm ${i >= 6 && i < 12 && i % 6 > 0 ? 'bg-[#22c55e]' : 'bg-white'}`}>
+                  {i === 1 ? '★' : ''}
+                </div>
+              ))}
+            </div>
+            <div className="rounded-xl bg-gradient-to-br from-[#22c55e] via-[#facc15] to-[#0284c7] flex flex-col items-center justify-center text-[#061826] font-black text-xs shadow-inner">
+              <span>🏠</span>
+              <span>HOME</span>
+            </div>
+            <div className="rounded-lg bg-[#e2e8f0] grid grid-cols-6 grid-rows-3 gap-0.5 p-0.5 text-[8px] font-black text-[#0f172a]">
+              {Array.from({ length: 18 }).map((_, i) => (
+                <div key={i} className={`flex items-center justify-center rounded-sm ${i >= 6 && i < 12 && i % 6 < 5 ? 'bg-[#0ea5e9]' : 'bg-white'}`}>
+                  {i === 16 ? '★' : ''}
+                </div>
+              ))}
+            </div>
+            <div className="rounded-xl bg-[#e11d48] p-2 grid grid-cols-2 gap-1.5 place-items-center border-2 border-[#881337]">
+              {ludoState.tokens.rose.map((pos, i) => (
+                <span key={i} className={`w-4 h-4 rounded-full border-2 border-white ${pos === -1 ? 'bg-[#fda4af]' : 'bg-white/30'}`} />
+              ))}
+            </div>
+            <div className="rounded-lg bg-[#e2e8f0] grid grid-cols-3 grid-rows-6 gap-0.5 p-0.5 text-[8px] font-black text-[#0f172a]">
+              {Array.from({ length: 18 }).map((_, i) => (
+                <div key={i} className={`flex items-center justify-center rounded-sm ${i % 3 === 1 && i < 15 ? 'bg-[#fb7185]' : 'bg-white'}`}>
+                  {i === 11 ? '★' : ''}
+                </div>
+              ))}
+            </div>
+            <div className="rounded-xl bg-[#0284c7] p-2 grid grid-cols-2 gap-1.5 place-items-center border-2 border-[#0c4a6e]">
+              {ludoState.tokens.sky.map((pos, i) => (
+                <span key={i} className={`w-4 h-4 rounded-full border-2 border-white ${pos === -1 ? 'bg-[#7dd3fc]' : 'bg-white/30'}`} />
+              ))}
             </div>
           </div>
 

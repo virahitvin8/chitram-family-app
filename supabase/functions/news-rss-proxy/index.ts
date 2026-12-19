@@ -9,6 +9,7 @@ const NEWS_FEEDS = {
   te: [
     { source: 'ABP Desam Telugu', category: 'Telugu States', url: 'https://telugu.abplive.com/news/feed' },
     { source: 'TV9 Telugu', category: 'Telugu States', url: 'https://tv9telugu.com/feed' },
+    { source: 'Google News AP & TS', category: 'Telugu States', url: 'https://news.google.com/rss/search?q=Andhra+Pradesh+Telangana&hl=te&gl=IN&ceid=IN:te' },
     { source: 'Google News తెలుగు', category: 'All', url: 'https://news.google.com/rss?hl=te&gl=IN&ceid=IN:te' },
   ],
   hi: [
@@ -45,7 +46,7 @@ const NEWS_FEEDS = {
 } as const;
 
 function decodeText(raw: string): string {
-  // Decode entities FIRST so escaped HTML tags like &lt;ol&gt;&lt;a...&gt; are stripped cleanly
+  // Decode entities FIRST so escaped HTML tags & zero-width markers (&zwnj;, \u200c, ZWNJ:) are stripped cleanly
   return raw
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
     .replace(/&lt;/g, '<')
@@ -54,6 +55,7 @@ function decodeText(raw: string): string {
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
     .replace(/&nbsp;/g, ' ')
+    .replace(/&zwnj;|&#8204;|&#x200c;|\u200c|\u200b|\u200d|\ufeff|ZWNJ\s*:/gi, '')
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();

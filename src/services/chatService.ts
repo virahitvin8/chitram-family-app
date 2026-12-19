@@ -321,3 +321,19 @@ export function triggerChatNotification(msg: ChatMessage, currentUser: string): 
     } catch {}
   }
 }
+
+export async function deleteChatMessage(messageId: string): Promise<void> {
+  try {
+    const raw = localStorage.getItem(LOCAL_CHAT_KEY);
+    if (raw) {
+      const list = JSON.parse(raw) as ChatMessage[];
+      localStorage.setItem(
+        LOCAL_CHAT_KEY,
+        JSON.stringify(list.filter((m) => m.id !== messageId))
+      );
+    }
+  } catch {}
+  try {
+    await supabase.from('chat_messages').delete().eq('id', messageId);
+  } catch {}
+}

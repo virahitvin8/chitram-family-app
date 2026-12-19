@@ -36,6 +36,7 @@ export interface ShortNewsItem {
 export const NEWS_PUBLISHERS = [
   { id: 'abp-te', name: 'ABP Desam Telugu', lang: 'te' as NewsLanguage, category: 'Telugu States' as NewsCategory, rssUrl: 'https://telugu.abplive.com/news/feed' },
   { id: 'tv9-te', name: 'TV9 Telugu', lang: 'te' as NewsLanguage, category: 'Telugu States' as NewsCategory, rssUrl: 'https://tv9telugu.com/feed' },
+  { id: 'gnews-ap', name: 'Google News AP & TS', lang: 'te' as NewsLanguage, category: 'Telugu States' as NewsCategory, rssUrl: 'https://news.google.com/rss/search?q=Andhra+Pradesh+Telangana&hl=te&gl=IN&ceid=IN:te' },
   { id: 'gnews-te', name: 'Google News తెలుగు', lang: 'te' as NewsLanguage, category: 'All' as NewsCategory, rssUrl: 'https://news.google.com/rss?hl=te&gl=IN&ceid=IN:te' },
   { id: 'gnews-hi', name: 'Google News हिन्दी', lang: 'hi' as NewsLanguage, category: 'India' as NewsCategory, rssUrl: 'https://news.google.com/rss?hl=hi&gl=IN&ceid=IN:hi' },
   { id: 'gnews-hi-sci', name: 'हिन्दी विज्ञान समाचार', lang: 'hi' as NewsLanguage, category: 'Science' as NewsCategory, rssUrl: 'https://news.google.com/rss/search?q=ISRO+India+science&hl=hi&gl=IN&ceid=IN:hi' },
@@ -57,6 +58,7 @@ function stripHtml(raw: string): string {
     .replace(/&quot;/g, '"')
     .replace(/&#39;|&apos;/g, "'")
     .replace(/&nbsp;/g, ' ')
+    .replace(/&zwnj;|&#8204;|&#x200c;|\u200c|\u200b|\u200d|\ufeff|ZWNJ\s*:/gi, '')
     .replace(/<[^>]+>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();

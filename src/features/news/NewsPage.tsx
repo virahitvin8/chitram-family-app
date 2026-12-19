@@ -33,8 +33,8 @@ export default function NewsPage() {
   const { data, isFetching, refetch } = useQuery({
     queryKey: ['short-news', newsLang],
     queryFn: () => fetchShortNews(newsLang),
-    staleTime: 5 * 60 * 1000,
-    refetchInterval: alertsOn ? 10 * 60 * 1000 : false,
+    staleTime: 3 * 60 * 1000,
+    refetchInterval: 5 * 60 * 1000,
   });
 
   const rawItems = data?.items || [];

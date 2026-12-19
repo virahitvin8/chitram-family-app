@@ -46,7 +46,8 @@ import WavePanel from '../../components/layout/WavePanel';
 
 export default function AdminDashboardPage() {
   const qc = useQueryClient();
-  const { setActiveTab, activeRoomId, activeRoomName, activeRoomRole } = useAppStore();
+  const { setActiveTab, activeRoomId, activeRoomName, activeRoomRole, userName, setActiveRoom } = useAppStore();
+  const [creatingOwnerRoom, setCreatingOwnerRoom] = useState(false);
 
   const isRoomOwner = activeRoomRole === 'owner';
   const [pinConfigured, setPinConfigured] = useState(hasCustomDevicePin);
@@ -175,14 +176,35 @@ export default function AdminDashboardPage() {
           </div>
           <h1 className="text-2xl font-extrabold text-white">Room Owner Access Only</h1>
           <p className="text-sm text-[#cbead5]">
-            Admin controls are bound to the authenticated <code className="text-[#86efac]">owner</code> role of your active family room ({activeRoomName || 'None'}) in Supabase, never a hardcoded client password. Create your own Family Room in Settings to manage admin tools.
+            Admin controls unlock automatically for whoever creates the active family room ({activeRoomName || 'None'}). Create your own Family Room below to become its Admin &amp; set an optional Device PIN.
           </p>
-          <button
-            onClick={() => setActiveTab('settings')}
-            className="min-h-[48px] px-5 rounded-xl bg-[#22C55E] text-[#052e16] font-extrabold text-sm"
-          >
-            Go to Settings
-          </button>
+          <div className="flex flex-wrap gap-2 justify-center">
+            <button
+              disabled={creatingOwnerRoom}
+              onClick={async () => {
+                setCreatingOwnerRoom(true);
+                try {
+                  const { createFamilyRoom } = await import('../../services/familyRoomService');
+                  const room = await createFamilyRoom({
+                    roomName: `${userName || 'My'} Family`,
+                    displayName: userName || 'Admin',
+                  });
+                  setActiveRoom(room);
+                } finally {
+                  setCreatingOwnerRoom(false);
+                }
+              }}
+              className="min-h-[48px] px-5 rounded-xl bg-[#22C55E] text-white font-extrabold text-sm"
+            >
+              {creatingOwnerRoom ? 'Creating...' : 'Create My Family Room (Become Admin)'}
+            </button>
+            <button
+              onClick={() => setActiveTab('settings')}
+              className="min-h-[48px] px-5 rounded-xl bg-[#071e30] border border-[#1d6f8a] text-[#bae6fd] font-extrabold text-sm"
+            >
+              Go to Settings
+            </button>
+          </div>
         </div>
       </div>
     );
@@ -448,6 +470,19 @@ export default function AdminDashboardPage() {
             </button>
           )}
         </form>
+      </section>
+
+      {/* Admin Guide: How to Post Downloaded Phone Movies */}
+      <section className="rounded-2xl fp-glass-green p-5 space-y-2">
+        <h2 className="font-extrabold text-white text-sm">
+          How to Share Downloaded Movies From Your Phone to Family Vault
+        </h2>
+        <ol className="list-decimal list-inside text-xs text-[#bae6fd] space-y-1">
+          <li>Upload your downloaded MP4/MKV movie to Google Drive, Dropbox, or ToffeeShare (`toffeeshare.com`).</li>
+          <li>Copy the shareable link, open <strong>Vault → Add Movie</strong>, paste the link and title, and save.</li>
+          <li>Every family member can tap <strong>Watch</strong> (built-in / Media3 / VLC) or <strong>Download</strong> directly inside the app.</li>
+          <li>YouTube remains inside official <code>youtube-nocookie.com</code> embeds (`cookies.txt` extraction is disallowed per `AGENTS.md` §14–15).</li>
+        </ol>
       </section>
     </div>
   );
