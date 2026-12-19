@@ -453,26 +453,38 @@ function FamilyPlayerRoot() {
               </a>
             ) : (
               !otaBanner.appliedOta && (
-                <button
-                  type="button"
-                  disabled={updatingOta}
-                  onClick={async () => {
-                    setUpdatingOta(true);
-                    setOtaError('');
-                    const res = await applyInAppOtaAndReload(
-                      otaBanner.bundleUrl || '',
-                      otaBanner.latestVersion,
-                      otaBanner.sha256
-                    );
-                    if (!res.ok) {
-                      setOtaError(res.error || 'Update failed. Please try again.');
-                      setUpdatingOta(false);
-                    }
-                  }}
-                  className="mt-2 min-h-[44px] px-4 py-2 rounded-xl bg-[#22C55E] text-[#052e16] text-xs font-extrabold disabled:opacity-60"
-                >
-                  {updatingOta ? 'Updating & Reloading...' : 'Update & Reload Now'}
-                </button>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={updatingOta}
+                    onClick={async () => {
+                      setUpdatingOta(true);
+                      setOtaError('');
+                      const res = await applyInAppOtaAndReload(
+                        otaBanner.bundleUrl || '',
+                        otaBanner.latestVersion,
+                        otaBanner.sha256
+                      );
+                      if (!res.ok) {
+                        setOtaError(res.error || 'Update failed. Please try again.');
+                        setUpdatingOta(false);
+                      }
+                    }}
+                    className="min-h-[44px] px-4 py-2 rounded-xl bg-[#22C55E] text-[#052e16] text-xs font-extrabold disabled:opacity-60"
+                  >
+                    {updatingOta ? 'Updating & Reloading...' : 'Update & Reload Now'}
+                  </button>
+                  {otaError && otaBanner.apkUrl && (
+                    <a
+                      href={otaBanner.apkUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-[44px] px-4 py-2 rounded-xl bg-[#F59E0B] text-[#052e16] text-xs font-extrabold inline-flex items-center"
+                    >
+                      Download APK Instead
+                    </a>
+                  )}
+                </div>
               )
             )}
           </div>
