@@ -82,7 +82,7 @@ jobs:
             "minNativeVersionCode": $MIN_NATIVE,
             "sha256": "$SHA256",
             "bytes": $BYTES,
-            "bundleUrl": "https://chitrama.netlify.app/familyplayer-ota-bundle.zip",
+            "bundleUrl": "https://aorljuausaulfewubqze.supabase.co/storage/v1/object/public/ota-bundles/familyplayer-ota-bundle.zip",
             "apkUrl": "https://github.com/${{ github.repository }}/releases/latest/download/FamilyPlayer.apk",
             "notes": "Auto-built from commit ${{ github.sha }}",
             "publishedAt": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
@@ -97,12 +97,13 @@ jobs:
           publish_dir: ./dist
 
       - name: Deploy PWA & Public OTA Manifest to Netlify
+        continue-on-error: true
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
         run: |
           if [ -n "$NETLIFY_AUTH_TOKEN" ] && [ -n "$NETLIFY_SITE_ID" ]; then
-            npx -y netlify-cli@latest deploy --prod --dir=dist --site="$NETLIFY_SITE_ID" --auth="$NETLIFY_AUTH_TOKEN" --message="FamilyPlayer v${{ steps.meta.outputs.version }}"
+            npx -y netlify-cli@latest deploy --prod --dir=dist --site="$NETLIFY_SITE_ID" --auth="$NETLIFY_AUTH_TOKEN" --message="FamilyPlayer v${{ steps.meta.outputs.version }}" || echo "::warning::Netlify CLI deploy returned Forbidden/error (verify NETLIFY_AUTH_TOKEN team permissions or rely on Netlify Git integration)."
           else
             echo "::notice::NETLIFY_AUTH_TOKEN or NETLIFY_SITE_ID missing; skipping Netlify deploy."
           fi
