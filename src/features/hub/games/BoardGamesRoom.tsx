@@ -21,6 +21,7 @@ import {
 } from '../../../services/gameRoomService';
 import { supabase } from '../../../lib/supabase';
 import { useAppStore } from '../../../store/useAppStore';
+import LiveMatchScoreboard, { notifyFamilyGroupScoreboard } from './LiveMatchScoreboard';
 
 export default function BoardGamesRoom() {
   const { userName, userId } = useAppStore();
@@ -72,10 +73,16 @@ export default function BoardGamesRoom() {
         lastRoll: roll,
         note:
           move.event === 'win'
-            ? `Family Bot rolled ${roll} & reached 100!`
-            : `Bot rolled ${roll} → square ${move.nextPos} (${move.event})`,
+            ? `Antigravity Bot rolled ${roll} & reached 100!`
+            : `Antigravity Bot rolled ${roll} → square ${move.nextPos} (${move.event})`,
         winnerSeat: move.event === 'win' ? 1 : null,
       });
+      if (move.event === 'win') {
+        notifyFamilyGroupScoreboard(
+          'Antigravity Bot',
+          `🐍 Snakes & Ladders: Antigravity Bot reached #100 against ${userName || 'Player 1'}!`
+        );
+      }
     }, 650);
     return () => window.clearTimeout(id);
   }, [boardGame, room, snakesState]);
@@ -293,6 +300,29 @@ export default function BoardGamesRoom() {
 
       {boardGame === 'snakes' ? (
         <div className="space-y-3">
+          <LiveMatchScoreboard
+            gameTitle="Snakes & Ladders"
+            resetKey={room?.id || 'snakes'}
+            player1={{
+              name: room?.players_json?.[0]?.name || userName || 'Player 1',
+              badge: 'Emerald Token',
+              score: `#${snakesState.positions[0]}/100`,
+              active: snakesState.turnSeat === 0,
+            }}
+            player2={{
+              name: room?.players_json?.[1]?.name || (room ? 'Waiting Opponent' : 'Antigravity Bot'),
+              badge: 'Gold Token',
+              score: `#${snakesState.positions[1]}/100`,
+              active: snakesState.turnSeat === 1,
+            }}
+            winnerName={
+              snakesState.winnerSeat !== null
+                ? snakesState.winnerSeat === 0
+                  ? room?.players_json?.[0]?.name || userName || 'Player 1'
+                  : room?.players_json?.[1]?.name || 'Antigravity Bot'
+                : null
+            }
+          />
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl fp-glass-green p-3.5">
             <div>
               <p className="text-xs font-extrabold text-[#4ade80]">
@@ -361,6 +391,29 @@ export default function BoardGamesRoom() {
         </div>
       ) : (
         <div className="space-y-4">
+          <LiveMatchScoreboard
+            gameTitle="Family Ludo"
+            resetKey={room?.id || 'ludo'}
+            player1={{
+              name: room?.players_json?.[0]?.name || userName || 'Player 1',
+              badge: 'Emerald Home',
+              score: `${ludoState.tokens.emerald.filter((t) => t === 57).length}/4 Home`,
+              active: currentLudoColor === 'emerald',
+            }}
+            player2={{
+              name: room?.players_json?.[1]?.name || (room ? 'Waiting Opponent' : 'Opponent'),
+              badge: 'Gold Home',
+              score: `${ludoState.tokens.gold.filter((t) => t === 57).length}/4 Home`,
+              active: currentLudoColor === 'gold',
+            }}
+            winnerName={
+              ludoState.winner
+                ? ludoState.winner === 'emerald'
+                  ? room?.players_json?.[0]?.name || userName || 'Player 1'
+                  : room?.players_json?.[1]?.name || 'Player 2'
+                : null
+            }
+          />
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl fp-glass-green p-3.5">
             <div>
               <p className="text-xs font-extrabold text-[#4ade80]">{ludoState.lastNote}</p>

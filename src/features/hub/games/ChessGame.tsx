@@ -10,6 +10,7 @@ import {
 } from '../../../services/gameRoomService';
 import { supabase } from '../../../lib/supabase';
 import { useAppStore } from '../../../store/useAppStore';
+import LiveMatchScoreboard, { notifyFamilyGroupScoreboard } from './LiveMatchScoreboard';
 
 const PIECE_UNICODE: Record<string, string> = {
   wp: '♙', wn: '♘', wb: '♗', wr: '♖', wq: '♕', wk: '♔',
@@ -184,6 +185,17 @@ export default function ChessGame() {
             winnerId,
           });
           setRoom(updated);
+          if (next.isCheckmate()) {
+            notifyFamilyGroupScoreboard(
+              userName,
+              `♟️ Chess Match Finished! ${userName} won by Checkmate (${move.san})!`
+            );
+          }
+        } else if (next.isCheckmate()) {
+          notifyFamilyGroupScoreboard(
+            userName,
+            `♟️ ${userName} won Solo Chess by Checkmate (${move.san})!`
+          );
         }
         return;
       } catch {}
@@ -268,6 +280,30 @@ export default function ChessGame() {
       </div>
 
       {statusMsg && <p className="text-xs font-bold text-[#86efac] px-2">{statusMsg}</p>}
+
+      <LiveMatchScoreboard
+        gameTitle="Family Chess"
+        resetKey={room?.id || mode}
+        player1={{
+          name: room?.players_json?.[0]?.name || userName || 'Player 1',
+          badge: 'White Pieces',
+          score: `${Math.max(0, Math.round(evaluateChessBoard(chess) / 100))} pts`,
+          active: chess.turn() === 'w',
+        }}
+        player2={{
+          name: room?.players_json?.[1]?.name || (mode === 'bot' ? 'Antigravity Bot' : 'Waiting Opponent'),
+          badge: 'Black Pieces',
+          score: `${Math.max(0, Math.round(-evaluateChessBoard(chess) / 100))} pts`,
+          active: chess.turn() === 'b',
+        }}
+        winnerName={
+          chess.isCheckmate()
+            ? chess.turn() === 'w'
+              ? room?.players_json?.[1]?.name || (mode === 'bot' ? 'Antigravity Bot' : 'Black')
+              : room?.players_json?.[0]?.name || userName || 'White'
+            : null
+        }
+      />
 
       {/* 3D-Styled Living-Green Chess Board */}
       <div
