@@ -66,6 +66,72 @@ export default function UniversalPlayer({
   const [qualityLevels, setQualityLevels] = useState<{ index: number; height: number }[]>([]);
   const [selectedLevel, setSelectedLevel] = useState<number>(-1);
   const [audioOnly, setAudioOnly] = useState(false);
+  const [brightness, setBrightness] = useState(1);
+  const [volume, setVolume] = useState(1);
+  const [gestureHud, setGestureHud] = useState<string | null>(null);
+  const edgeTouchRef = useRef<{ side: 'left' | 'right'; startY: number; startVal: number } | null>(null);
+  const hudTimerRef = useRef<number | undefined>(undefined);
+  const ytIframeRef = useRef<HTMLIFrameElement | null>(null);
+
+  const flashGestureHud = (text: string) => {
+    setGestureHud(text);
+    if (hudTimerRef.current) window.clearTimeout(hudTimerRef.current);
+    hudTimerRef.current = window.setTimeout(() => setGestureHud(null), 1100);
+  };
+
+  const renderEdgeGestures = (isYt: boolean) => (
+    <>
+      <div
+        className="absolute left-0 top-8 bottom-12 w-8 z-20 touch-none"
+        onTouchStart={(e) => {
+          const y = e.touches[0]?.clientY;
+          if (y != null) edgeTouchRef.current = { side: 'left', startY: y, startVal: brightness };
+        }}
+        onTouchMove={(e) => {
+          const st = edgeTouchRef.current;
+          const y = e.touches[0]?.clientY;
+          if (!st || st.side !== 'left' || y == null) return;
+          const next = Math.max(0.4, Math.min(1.4, st.startVal + (st.startY - y) / 180));
+          setBrightness(next);
+          flashGestureHud(`☀️ Brightness ${Math.round(next * 100)}%`);
+        }}
+        onTouchEnd={() => {
+          edgeTouchRef.current = null;
+        }}
+      />
+      <div
+        className="absolute right-0 top-8 bottom-12 w-8 z-20 touch-none"
+        onTouchStart={(e) => {
+          const y = e.touches[0]?.clientY;
+          if (y != null) edgeTouchRef.current = { side: 'right', startY: y, startVal: volume };
+        }}
+        onTouchMove={(e) => {
+          const st = edgeTouchRef.current;
+          const y = e.touches[0]?.clientY;
+          if (!st || st.side !== 'right' || y == null) return;
+          const next = Math.max(0, Math.min(1, st.startVal + (st.startY - y) / 180));
+          setVolume(next);
+          if (isYt && ytIframeRef.current?.contentWindow) {
+            ytIframeRef.current.contentWindow.postMessage(
+              JSON.stringify({ event: 'command', func: 'setVolume', args: [Math.round(next * 100)] }),
+              '*'
+            );
+          } else if (videoRef.current) {
+            videoRef.current.volume = next;
+          }
+          flashGestureHud(`🔊 Audio ${Math.round(next * 100)}%`);
+        }}
+        onTouchEnd={() => {
+          edgeTouchRef.current = null;
+        }}
+      />
+      {gestureHud && (
+        <div className="absolute top-3 left-1/2 -translate-x-1/2 z-30 px-3.5 py-1 rounded-full bg-black/80 border border-[#2dd4bf]/50 text-xs font-extrabold text-white pointer-events-none">
+          {gestureHud}
+        </div>
+      )}
+    </>
+  );
 
   const normalized = useMemo(() => {
     try {
@@ -165,9 +231,11 @@ export default function UniversalPlayer({
                   ? 'max-w-[420px] aspect-[9/16] min-h-[460px]'
                   : 'aspect-video min-h-[240px]'
           }`}
+          style={{ filter: `brightness(${brightness})` }}
         >
           {embedSrc ? (
             <iframe
+              ref={ytIframeRef}
               key={embedSrc}
               src={embedSrc}
               title={item.title}
@@ -180,6 +248,7 @@ export default function UniversalPlayer({
               Could not resolve valid YouTube video or playlist ID (stage: resolve).
             </div>
           )}
+          {renderEdgeGestures(true)}
         </div>
       </div>
     );
@@ -538,6 +607,7 @@ export default function UniversalPlayer({
 
       <div
         className={`relative ${audioOnly ? 'h-44 rounded-2xl' : `${containerSizeClass} rounded-2xl`} bg-black overflow-hidden border border-[#1d6f8a]`}
+        style={{ filter: `brightness(${brightness})` }}
       >
         <video
           key={item.id + item.sourceUrl}
@@ -549,6 +619,7 @@ export default function UniversalPlayer({
           poster={item.thumbnailUrl}
           className={audioOnly ? 'w-full h-14 absolute bottom-2 left-0 right-0 z-20 px-2 bg-transparent' : 'w-full h-full object-contain bg-black'}
         />
+        {renderEdgeGestures(false)}
 
         {audioOnly && (
           <div className="absolute inset-0 bg-gradient-to-br from-[#061826] via-[#0c4a6e] to-[#0f766e] flex flex-col items-center justify-center pb-12 px-4 text-center">

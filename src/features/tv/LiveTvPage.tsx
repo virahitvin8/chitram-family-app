@@ -5,7 +5,7 @@ import { Virtual } from 'swiper/modules';
 import type { Swiper as SwiperInstance } from 'swiper';
 import Hls from 'hls.js';
 import 'swiper/css';
-import { Tv, Volume2, VolumeX, LayoutGrid, X, Share2, SkipForward, RefreshCw, Maximize2, Minimize2, Gauge, RotateCw } from 'lucide-react';
+import { Tv, Volume2, VolumeX, LayoutGrid, X, Share2, SkipForward, RefreshCw, Maximize2, Minimize2, Gauge, RotateCw, Search, Sun } from 'lucide-react';
 import { loadIptvChannels } from '../../services/tvService';
 import { filterChannelsForBracket, matchesTvCategory } from '../../services/m3uParser';
 import {
@@ -40,6 +40,8 @@ function ActiveChannelVideo({
   channel,
   isActive,
   muted,
+  volume,
+  brightness,
   networkProfile,
   syncNonce,
   onSkipNext,
@@ -47,6 +49,8 @@ function ActiveChannelVideo({
   channel: IptvChannel;
   isActive: boolean;
   muted: boolean;
+  volume: number;
+  brightness: number;
   networkProfile: NetworkPlaybackProfile;
   syncNonce: number;
   onSkipNext: () => void;
@@ -71,6 +75,8 @@ function ActiveChannelVideo({
     setBuffering(true);
     let hls: Hls | null = null;
     let alive = true;
+    let skipTimer: number | undefined;
+    let nudgeTimer: number | undefined;
     const { hlsConfig, stallTimeoutMs, diagnostics } = buildResilientHlsConfig(networkProfile);
     setNetLabel(diagnostics.constrainedMode ? 'Slow-Net Saver (Sync Lock)' : 'Adaptive Smooth');
 
@@ -78,8 +84,7 @@ function ActiveChannelVideo({
       if (alive && video.readyState < 2) {
         setStalled(true);
         setBuffering(false);
-        // Gazibo-TV pattern: automatically advance past dead streams unless user already paused/stopped
-        window.setTimeout(() => {
+        skipTimer = window.setTimeout(() => {
           if (alive) onSkipNext();
         }, 1600);
       }
@@ -95,8 +100,7 @@ function ActiveChannelVideo({
     const onWaiting = () => {
       if (!alive) return;
       setBuffering(true);
-      // Automatically nudge tiny A/V gap if stream freezes mid-playback on high-latency link
-      window.setTimeout(() => {
+      nudgeTimer = window.setTimeout(() => {
         if (alive && videoRef.current && videoRef.current.readyState < 3 && !videoRef.current.paused) {
           recoverAudioVideoSync(videoRef.current);
         }
@@ -106,51 +110,59 @@ function ActiveChannelVideo({
     video.addEventListener('playing', onPlaying);
     video.addEventListener('waiting', onWaiting);
 
-    if (Hls.isSupported() && channel.url.includes('.m3u8')) {
-      hls = new Hls(hlsConfig);
-      hls.loadSource(channel.url);
-      hls.attachMedia(video);
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+    // Slight debounce prevents decoder hangs when rapidly swiping or switching playlists
+    const startTimer = window.setTimeout(() => {
+      if (!alive) return;
+      if (Hls.isSupported() && channel.url.includes('.m3u8')) {
+        hls = new Hls(hlsConfig);
+        hls.loadSource(channel.url);
+        hls.attachMedia(video);
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          if (alive) video.play().catch(() => {});
+        });
+        hls.on(Hls.Events.ERROR, (_evt, data) => {
+          if (!alive || !data.fatal) return;
+          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+            hls?.startLoad();
+          } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+            hls?.recoverMediaError();
+          } else {
+            setStalled(true);
+            setBuffering(false);
+          }
+        });
+      } else {
+        video.src = channel.url;
         video.play().catch(() => {});
-      });
-      hls.on(Hls.Events.ERROR, (_evt, data) => {
-        if (!alive || !data.fatal) return;
-        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-          hls?.startLoad();
-        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-          hls?.recoverMediaError();
-        } else {
-          setStalled(true);
-          setBuffering(false);
-        }
-      });
-    } else {
-      video.src = channel.url;
-      video.play().catch(() => {});
-    }
+      }
+    }, 120);
 
     return () => {
       alive = false;
       window.clearTimeout(timer);
+      if (skipTimer) window.clearTimeout(skipTimer);
+      if (nudgeTimer) window.clearTimeout(nudgeTimer);
+      window.clearTimeout(startTimer);
       video.removeEventListener('playing', onPlaying);
       video.removeEventListener('waiting', onWaiting);
       if (hls) {
         hls.destroy();
         hls = null;
       }
+      video.pause();
       video.removeAttribute('src');
-      video.load();
     };
   }, [channel.url, isActive, retryTick, networkProfile]);
 
   useEffect(() => {
     if (videoRef.current) {
       videoRef.current.muted = muted;
+      videoRef.current.volume = Math.max(0, Math.min(1, volume));
     }
-  }, [muted]);
+  }, [muted, volume]);
 
   return (
-    <div className="relative w-full h-full bg-[#0B0B0F] flex items-center justify-center">
+    <div className="relative w-full h-full bg-[#0B0B0F] flex items-center justify-center" style={{ filter: `brightness(${brightness})` }}>
       {isActive ? (
         <video
           ref={videoRef}
@@ -219,13 +231,25 @@ export default function LiveTvPage() {
   const { activeTvChannel, shareToChat } = useAppStore();
   const [activeIndex, setActiveIndex] = useState(0);
   const [muted, setMuted] = useState(false);
+  const [volume, setVolume] = useState(1);
+  const [brightness, setBrightness] = useState(1);
+  const [gestureHud, setGestureHud] = useState<string | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [channelSearch, setChannelSearch] = useState('');
   const [fullScreen, setFullScreen] = useState(false);
   const [landscapeMode, setLandscapeMode] = useState(false);
   const [category, setCategory] = useState<TvCategory>('Telugu');
   const [networkProfile, setNetworkProfile] = useState<NetworkPlaybackProfile>(getSavedNetworkProfile);
   const [syncNonce, setSyncNonce] = useState(0);
   const swiperRef = useRef<SwiperInstance | null>(null);
+  const edgeTouchRef = useRef<{ side: 'left' | 'right'; startY: number; startVal: number } | null>(null);
+  const hudTimerRef = useRef<number | undefined>(undefined);
+
+  const flashHud = (label: string) => {
+    setGestureHud(label);
+    if (hudTimerRef.current) window.clearTimeout(hudTimerRef.current);
+    hudTimerRef.current = window.setTimeout(() => setGestureHud(null), 1100);
+  };
 
   const { data: allChannels = [], isLoading } = useQuery({
     queryKey: ['iptv-channels'],
@@ -242,7 +266,12 @@ export default function LiveTvPage() {
     }
   }, [safeChannels.length, category, hasTeluguChannels]);
 
-  const filteredChannels = safeChannels.filter((c) => matchesTvCategory(c, category));
+  const q = channelSearch.trim().toLowerCase();
+  const filteredChannels = safeChannels.filter((c) => {
+    if (!matchesTvCategory(c, category)) return false;
+    if (!q) return true;
+    return c.name.toLowerCase().includes(q) || c.category.toLowerCase().includes(q);
+  });
 
   useEffect(() => {
     setActiveIndex(0);
@@ -326,15 +355,25 @@ export default function LiveTvPage() {
         landscapeMode
           ? 'fixed inset-0 z-50 bg-black flex items-center justify-center overflow-hidden'
           : fullScreen
-            ? 'fixed inset-0 z-50 w-screen h-dvh bg-black'
+            ? 'fixed inset-0 z-50 w-screen h-dvh bg-black overflow-hidden'
             : 'relative h-[calc(100dvh-132px)] md:h-[calc(100dvh-48px)] w-full rounded-3xl overflow-hidden bg-black border border-[#3f7e52]'
+      }
+      style={
+        fullScreen || landscapeMode
+          ? {
+              paddingTop: 'env(safe-area-inset-top)',
+              paddingBottom: 'env(safe-area-inset-bottom)',
+              paddingLeft: 'env(safe-area-inset-left)',
+              paddingRight: 'env(safe-area-inset-right)',
+            }
+          : undefined
       }
     >
       <div
         className={
           landscapeMode
-            ? 'relative w-[100dvh] h-[100dvw] rotate-90 origin-center bg-black flex-shrink-0'
-            : 'relative w-full h-full'
+            ? 'relative w-[100dvh] h-[100dvw] rotate-90 origin-center bg-black flex-shrink-0 overflow-hidden'
+            : 'relative w-full h-full overflow-hidden'
         }
       >
       <Swiper
@@ -353,6 +392,8 @@ export default function LiveTvPage() {
               channel={ch}
               isActive={idx === activeIndex}
               muted={muted}
+              volume={volume}
+              brightness={brightness}
               networkProfile={networkProfile}
               syncNonce={syncNonce}
               onSkipNext={() => swiperRef.current?.slideNext()}
@@ -360,6 +401,54 @@ export default function LiveTvPage() {
           </SwiperSlide>
         ))}
       </Swiper>
+
+      {/* Left Edge Gesture Zone: Brightness Up / Down */}
+      <div
+        className="absolute left-0 top-16 bottom-20 w-10 z-20 touch-none"
+        onTouchStart={(e) => {
+          const y = e.touches[0]?.clientY;
+          if (y != null) edgeTouchRef.current = { side: 'left', startY: y, startVal: brightness };
+        }}
+        onTouchMove={(e) => {
+          const state = edgeTouchRef.current;
+          const y = e.touches[0]?.clientY;
+          if (!state || state.side !== 'left' || y == null) return;
+          const next = Math.max(0.4, Math.min(1.4, state.startVal + (state.startY - y) / 180));
+          setBrightness(next);
+          flashHud(`☀️ Brightness ${Math.round(next * 100)}%`);
+        }}
+        onTouchEnd={() => {
+          edgeTouchRef.current = null;
+        }}
+      />
+
+      {/* Right Edge Gesture Zone: Volume Up / Down */}
+      <div
+        className="absolute right-0 top-16 bottom-20 w-10 z-20 touch-none"
+        onTouchStart={(e) => {
+          const y = e.touches[0]?.clientY;
+          if (y != null) edgeTouchRef.current = { side: 'right', startY: y, startVal: volume };
+        }}
+        onTouchMove={(e) => {
+          const state = edgeTouchRef.current;
+          const y = e.touches[0]?.clientY;
+          if (!state || state.side !== 'right' || y == null) return;
+          const next = Math.max(0, Math.min(1, state.startVal + (state.startY - y) / 180));
+          setVolume(next);
+          if (next > 0 && muted) setMuted(false);
+          flashHud(`🔊 Audio ${Math.round(next * 100)}%`);
+        }}
+        onTouchEnd={() => {
+          edgeTouchRef.current = null;
+        }}
+      />
+
+      {gestureHud && (
+        <div className="absolute top-16 left-1/2 -translate-x-1/2 z-30 px-4 py-1.5 rounded-full bg-black/80 border border-[#2dd4bf]/50 text-xs font-extrabold text-white pointer-events-none flex items-center gap-1.5 shadow-lg">
+          <Sun className="w-3.5 h-3.5 text-[#fbbf24]" />
+          {gestureHud}
+        </div>
+      )}
 
       {/* Top Channel Badge */}
       {currentChannel && (
@@ -373,55 +462,59 @@ export default function LiveTvPage() {
         </div>
       )}
 
-      {/* Bottom Controls: Network Tier, Re-Sync A/V, Share, Fullscreen, Mute & Channels */}
-      <div className="absolute bottom-5 right-5 z-20 flex flex-wrap items-center justify-end gap-2 sm:gap-3">
-        <button
-          onClick={() => {
-            const next: NetworkPlaybackProfile =
-              networkProfile === 'auto' ? 'low_data' : networkProfile === 'low_data' ? 'hd' : 'auto';
-            saveNetworkProfile(next);
-            setNetworkProfile(next);
-          }}
-          className="h-14 px-3 rounded-2xl bg-[#0c291b]/90 backdrop-blur-md border border-[#4ade80]/50 text-[#86efac] text-xs font-extrabold flex items-center gap-1.5 shadow-lg"
-          title="Switch network bandwidth buffer profile"
-        >
-          <Gauge className="w-4 h-4 text-[#4ade80]" />
-          {networkProfile === 'low_data' ? 'Saver' : networkProfile === 'hd' ? 'HD' : 'Auto Net'}
-        </button>
+      {/* Clean Controls: In Fullscreen show only Exit, Rotate, Audio, Playlist; normal view includes Share & Net */}
+      <div className="absolute bottom-4 right-4 z-20 flex flex-wrap items-center justify-end gap-2">
+        {!fullScreen && !landscapeMode && (
+          <>
+            <button
+              onClick={() => {
+                const next: NetworkPlaybackProfile =
+                  networkProfile === 'auto' ? 'low_data' : networkProfile === 'low_data' ? 'hd' : 'auto';
+                saveNetworkProfile(next);
+                setNetworkProfile(next);
+              }}
+              className="h-12 px-3 rounded-2xl bg-[#0c291b]/90 backdrop-blur-md border border-[#4ade80]/50 text-[#86efac] text-xs font-extrabold flex items-center gap-1.5 shadow-lg"
+              title="Switch network bandwidth buffer profile"
+            >
+              <Gauge className="w-4 h-4 text-[#4ade80]" />
+              {networkProfile === 'low_data' ? 'Saver' : networkProfile === 'hd' ? 'HD' : 'Auto Net'}
+            </button>
 
-        <button
-          onClick={() => setSyncNonce((n) => n + 1)}
-          className="h-14 px-3 rounded-2xl bg-[#0c291b]/90 backdrop-blur-md border border-[#4ade80]/50 text-[#fbbf24] text-xs font-extrabold flex items-center gap-1.5 shadow-lg"
-          title="Re-sync delayed audio/video frames"
-        >
-          <RefreshCw className="w-4 h-4" />
-          <span className="hidden sm:inline">Re-sync A/V</span>
-        </button>
+            <button
+              onClick={() => setSyncNonce((n) => n + 1)}
+              className="h-12 px-3 rounded-2xl bg-[#0c291b]/90 backdrop-blur-md border border-[#4ade80]/50 text-[#fbbf24] text-xs font-extrabold flex items-center gap-1.5 shadow-lg"
+              title="Re-sync delayed audio/video frames"
+            >
+              <RefreshCw className="w-4 h-4" />
+              <span className="hidden sm:inline">Re-sync A/V</span>
+            </button>
 
-        {currentChannel && (
-          <button
-            onClick={() =>
-              shareToChat({
-                kind: 'tv',
-                id: currentChannel.id,
-                title: currentChannel.name,
-                subtitle: `Live TV • ${currentChannel.category}`,
-                url: currentChannel.url,
-                channelName: currentChannel.name,
-                category: currentChannel.category,
-                thumbnailUrl: currentChannel.logo,
-              })
-            }
-            className="w-14 h-14 rounded-2xl bg-black/75 backdrop-blur-md border border-white/15 text-[#3B82F6] flex items-center justify-center shadow-lg"
-            aria-label="Share Channel to Chat"
-          >
-            <Share2 className="w-6 h-6" />
-          </button>
+            {currentChannel && (
+              <button
+                onClick={() =>
+                  shareToChat({
+                    kind: 'tv',
+                    id: currentChannel.id,
+                    title: currentChannel.name,
+                    subtitle: `Live TV • ${currentChannel.category}`,
+                    url: currentChannel.url,
+                    channelName: currentChannel.name,
+                    category: currentChannel.category,
+                    thumbnailUrl: currentChannel.logo,
+                  })
+                }
+                className="w-12 h-12 rounded-2xl bg-black/75 backdrop-blur-md border border-white/15 text-[#3B82F6] flex items-center justify-center shadow-lg"
+                aria-label="Share Channel to Chat"
+              >
+                <Share2 className="w-5 h-5" />
+              </button>
+            )}
+          </>
         )}
 
         <button
           onClick={toggleOrientation}
-          className={`w-14 h-14 rounded-2xl backdrop-blur-md border flex items-center justify-center shadow-lg ${
+          className={`w-12 h-12 rounded-2xl backdrop-blur-md border flex items-center justify-center shadow-lg ${
             landscapeMode
               ? 'bg-[#22C55E] text-[#052e16] border-[#4ade80]'
               : 'bg-black/75 border-white/15 text-[#fbbf24]'
@@ -429,33 +522,36 @@ export default function LiveTvPage() {
           aria-label="Toggle Horizontal / Vertical Screen"
           title={landscapeMode ? 'Switch to Vertical' : 'Switch to Horizontal'}
         >
-          <RotateCw className="w-6 h-6" />
+          <RotateCw className="w-5 h-5" />
         </button>
 
         <button
-          onClick={() => setFullScreen(!fullScreen)}
-          className="w-14 h-14 rounded-2xl bg-black/75 backdrop-blur-md border border-white/15 text-[#4ade80] flex items-center justify-center shadow-lg"
-          aria-label={fullScreen ? 'Compact Screen' : 'Full Screen'}
-          title={fullScreen ? 'Short Screen' : 'Full Screen'}
+          onClick={() => {
+            if (landscapeMode) setLandscapeMode(false);
+            setFullScreen(!fullScreen);
+          }}
+          className="w-12 h-12 rounded-2xl bg-black/75 backdrop-blur-md border border-white/15 text-[#4ade80] flex items-center justify-center shadow-lg"
+          aria-label={fullScreen ? 'Exit Full Screen' : 'Full Screen'}
+          title={fullScreen ? 'Exit Full Screen' : 'Full Screen'}
         >
-          {fullScreen ? <Minimize2 className="w-6 h-6" /> : <Maximize2 className="w-6 h-6" />}
+          {fullScreen ? <Minimize2 className="w-5 h-5" /> : <Maximize2 className="w-5 h-5" />}
         </button>
 
         <button
           onClick={() => setMuted(!muted)}
-          className="w-14 h-14 rounded-2xl bg-black/75 backdrop-blur-md border border-white/15 text-white flex items-center justify-center shadow-lg"
+          className="w-12 h-12 rounded-2xl bg-black/75 backdrop-blur-md border border-white/15 text-white flex items-center justify-center shadow-lg"
           aria-label={muted ? 'Unmute' : 'Mute'}
         >
-          {muted ? <VolumeX className="w-6 h-6" /> : <Volume2 className="w-6 h-6" />}
+          {muted ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
         </button>
 
         <button
           onClick={() => setDrawerOpen(true)}
-          className="min-w-[56px] h-14 px-4 rounded-2xl bg-[#E50914] text-white font-extrabold flex items-center gap-2 shadow-xl"
-          aria-label="Open Channels Grid"
+          className="h-12 px-4 rounded-2xl bg-[#E50914] text-white font-extrabold flex items-center gap-2 shadow-xl"
+          aria-label="Open Playlist"
         >
-          <LayoutGrid className="w-6 h-6" />
-          <span className="hidden sm:inline">Channels</span>
+          <LayoutGrid className="w-5 h-5" />
+          <span className="text-xs sm:text-sm">Playlist</span>
         </button>
       </div>
 
@@ -463,9 +559,9 @@ export default function LiveTvPage() {
       {drawerOpen && (
         <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-lg flex flex-col justify-end">
           <div className="h-[82dvh] rounded-t-3xl bg-[#16161D] border-t border-[#272733] flex flex-col p-5 space-y-4">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h2 className="text-xl font-extrabold text-[#F4F4F6]">
-                Live Channels ({filteredChannels.length})
+                Playlist ({filteredChannels.length})
               </h2>
               <button
                 onClick={() => setDrawerOpen(false)}
@@ -475,6 +571,21 @@ export default function LiveTvPage() {
               </button>
             </div>
 
+            <div className="relative">
+              <Search className="w-4 h-4 text-[#A1A1AA] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={channelSearch}
+                onChange={(e) => {
+                  setChannelSearch(e.target.value);
+                  setActiveIndex(0);
+                  swiperRef.current?.slideTo(0, 0);
+                }}
+                placeholder="Search TV channels (e.g. Zee Telugu, TV9, Kids...)"
+                className="w-full min-h-[46px] pl-10 pr-4 rounded-xl bg-[#0B0B0F] border border-[#272733] text-sm text-[#F4F4F6] placeholder-[#A1A1AA] focus:outline-none focus:border-[#4ade80]"
+              />
+            </div>
+
             <div className="flex gap-2 overflow-x-auto pb-1">
               {CATEGORIES.map((cat) => (
                 <button
@@ -482,6 +593,7 @@ export default function LiveTvPage() {
                   onClick={() => {
                     setCategory(cat);
                     setActiveIndex(0);
+                    swiperRef.current?.slideTo(0, 0);
                   }}
                   className={`min-h-[48px] px-4 rounded-xl text-sm font-bold whitespace-nowrap ${
                     category === cat
