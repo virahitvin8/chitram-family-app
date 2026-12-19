@@ -67,7 +67,42 @@ export default function FamilyMapPage() {
     layerRef.current = layer;
 
     const timer = window.setTimeout(() => map.invalidateSize(), 200);
+    // Auto-detect current device location once on opening Connect Me so user's named emoji pin appears immediately
+    let mounted = true;
+    (async () => {
+      try {
+        const pos = await Geolocation.getCurrentPosition({ enableHighAccuracy: false, timeout: 7000 }).catch(
+          () =>
+            new Promise<GeolocationPosition>((resolve, reject) =>
+              navigator.geolocation?.getCurrentPosition(resolve, reject, { timeout: 7000 })
+            )
+        );
+        if (!mounted || !pos?.coords) return;
+        const { latitude, longitude, accuracy } = pos.coords;
+        mapRef.current?.flyTo([latitude, longitude], 12);
+        const selfId = userId || 'local-self';
+        setPins((prev) => {
+          const others = prev.filter((p) => p.userId !== selfId);
+          return [
+            {
+              userId: selfId,
+              name: userName || 'Akshit',
+              lat: latitude,
+              lng: longitude,
+              accuracyM: Math.round(accuracy || 50),
+              avatarEmoji: userAvatarEmoji || '🦚',
+              avatarUrl: userAvatarUrl || undefined,
+              sharingUntil: Date.now() + 30 * 60_000,
+              updatedAt: Date.now(),
+            },
+            ...others,
+          ];
+        });
+      } catch {}
+    })();
+
     return () => {
+      mounted = false;
       window.clearTimeout(timer);
       map.remove();
       mapRef.current = null;
@@ -159,11 +194,11 @@ export default function FamilyMapPage() {
     const now = Date.now();
     const freshPins = pins.filter((p) => p.sharingUntil > now);
 
-    // Visual relationship lines between currently opted-in same-room members only
+    // Flight-tracking dotted arcs connecting opted-in same-room family members
     if (freshPins.length > 1) {
       const coords = freshPins.map((p) => [p.lat, p.lng] as [number, number]);
-      L.polyline(coords, { color: '#4ade80', weight: 6, opacity: 0.3 }).addTo(layer);
-      L.polyline(coords, { color: '#22c55e', weight: 2.5, opacity: 0.95, dashArray: '8 6' }).addTo(layer);
+      L.polyline(coords, { color: '#38bdf8', weight: 6, opacity: 0.28 }).addTo(layer);
+      L.polyline(coords, { color: '#0ea5e9', weight: 2.5, opacity: 0.95, dashArray: '8 6' }).addTo(layer);
     }
 
     for (const pin of freshPins) {
@@ -302,12 +337,6 @@ export default function FamilyMapPage() {
           </div>
 
           <div className="flex flex-wrap gap-2">
-            <button
-              onClick={() => setActiveTab('astra')}
-              className="min-h-[46px] px-3.5 rounded-xl bg-[#0c291b] border border-[#fbbf24] text-[#fbbf24] font-extrabold text-xs"
-            >
-              Offline GNSS Radar
-            </button>
             <select
               value={shareMinutes}
               onChange={(e) => setShareMinutes(Number(e.target.value) as 15 | 60)}
@@ -378,12 +407,20 @@ export default function FamilyMapPage() {
             {pins.map((pin) => (
               <div
                 key={pin.userId}
-                className="rounded-xl bg-[#0c291b] border border-[#3f7e52] p-3 flex items-center justify-between gap-2"
+                onClick={() => mapRef.current?.flyTo([pin.lat, pin.lng], 14)}
+                role="button"
+                tabIndex={0}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') mapRef.current?.flyTo([pin.lat, pin.lng], 14);
+                }}
+                className="cursor-pointer rounded-xl bg-[#0c291b] border border-[#3f7e52] hover:border-[#38bdf8] p-3 flex items-center justify-between gap-2"
               >
                 <div className="min-w-0">
-                  <p className="text-sm font-extrabold text-white truncate">{pin.name}</p>
+                  <p className="text-sm font-extrabold text-white truncate">
+                    {pin.avatarEmoji || '🦚'} {pin.name}
+                  </p>
                   <p className="text-[10px] text-[#86efac]">
-                    Updated {Math.max(0, Math.round((Date.now() - pin.updatedAt) / 60_000))}m ago
+                    Tap to zoom • Updated {Math.max(0, Math.round((Date.now() - pin.updatedAt) / 60_000))}m ago
                   </p>
                 </div>
                 {pin.userId !== userId && (

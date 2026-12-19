@@ -1,8 +1,8 @@
-# FamilyPlayer
+# FamilyPlayer (`v3.3.0`)
 
-> **Zero-ad Family Media, Live TV, Shorts, Learning, Games, 6-Digit TV Connect & Family Chat Hub**  
-> Built as a **PWA + Android APK** (Capacitor) with **automatic Over-The-Air (OTA) updates** from GitHub.  
-> Redeveloped from `chitram-family-app` with full seamless upgrade compatibility (`com.ngrk.chitram`).
+> **Ad-Free Family Media, Multilingual Live TV, Full-Screen Shorts, Brain Games, Way2News/Inshorts Cards, 6-Digit TV Connect & Family Chat Hub**  
+> Built in a **Peacock Blue → Teal → Gold** retro-zen design as a **PWA + Android APK + iOS IPA** (Capacitor) with **automatic SHA-256 verified Over-The-Air (OTA) updates**.  
+> Direct Downloads: [Android APK (`FamilyPlayer.apk`)](https://github.com/virahitvin8/chitram-family-app/releases/latest/download/FamilyPlayer.apk) • [iOS IPA (`FamilyPlayer-iOS-Unsigned.ipa`)](https://github.com/virahitvin8/chitram-family-app/releases/latest) • [Live Web PWA](https://chitrama.netlify.app)
 
 ---
 

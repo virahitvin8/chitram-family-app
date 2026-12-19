@@ -106,17 +106,6 @@ export default function AppShell({ children, unreadChatCount }: AppShellProps) {
             <span className="hidden lg:inline">{t.map}</span>
           </button>
           <button
-            onClick={() => setActiveTab('astra')}
-            className={`w-full min-h-[48px] px-3 rounded-2xl flex items-center gap-3 font-bold text-sm ${
-              activeTab === 'astra'
-                ? 'bg-[#F59E0B] text-[#052e16]'
-                : 'text-[#fde047] hover:bg-[#164730]'
-            }`}
-          >
-            <Satellite className="w-5 h-5 flex-shrink-0" />
-            <span className="hidden lg:inline">{t.astra}</span>
-          </button>
-          <button
             onClick={() => setActiveTab('tvconnect')}
             className={`w-full min-h-[48px] px-3 rounded-2xl flex items-center gap-3 font-bold text-sm ${
               activeTab === 'tvconnect'
@@ -208,15 +197,6 @@ export default function AppShell({ children, unreadChatCount }: AppShellProps) {
               aria-label={t.map}
             >
               <MapPin className="w-5 h-5" />
-            </button>
-            <button
-              onClick={() => setActiveTab('astra')}
-              className={`w-11 h-11 rounded-xl flex items-center justify-center ${
-                activeTab === 'astra' ? 'bg-[#F59E0B] text-[#052e16]' : 'bg-[#103624] text-[#fbbf24]'
-              }`}
-              aria-label={t.astra}
-            >
-              <Satellite className="w-5 h-5" />
             </button>
             <button
               onClick={() => setActiveTab('tvconnect')}

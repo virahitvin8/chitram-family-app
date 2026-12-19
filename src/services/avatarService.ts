@@ -20,7 +20,7 @@ export interface IllustratedAvatarOption {
   licenseNote: string;
 }
 
-const GREEN_BG = ['b6e3f4', 'c0aede', 'd1d4f9', 'a7f3d0', 'bbf7d0', 'fef08a'];
+const PEACOCK_BG = ['bae6fd', '99f6e4', 'fde68a', 'c7d2fe', 'a5f3fc', 'ddd6fe'];
 
 function svgToDataUrl(svg: string): string {
   return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
@@ -35,22 +35,23 @@ const AVATAR_SPECS: {
   seed: string;
   licenseNote: string;
 }[] = [
+  { id: 'fam-father', label: 'Father', category: 'boys', style: notionists, seed: 'FatherWise', licenseNote: 'CC0 1.0' },
+  { id: 'fam-uncle', label: 'Uncle', category: 'boys', style: micah, seed: 'UncleGentle', licenseNote: 'CC BY 4.0' },
+  { id: 'fam-grandpa', label: 'Grandpa', category: 'boys', style: notionists, seed: 'GrandpaCalm', licenseNote: 'CC0 1.0' },
+  { id: 'fam-brother', label: 'Brother', category: 'boys', style: openPeeps, seed: 'BrotherSmart', licenseNote: 'CC0 1.0' },
   { id: 'boy-arjun', label: 'Arjun', category: 'boys', style: adventurer, seed: 'ArjunHero', licenseNote: 'CC BY 4.0' },
-  { id: 'boy-ravi', label: 'Ravi', category: 'boys', style: micah, seed: 'RaviCool', licenseNote: 'CC BY 4.0' },
-  { id: 'boy-kabir', label: 'Kabir', category: 'boys', style: bigSmile, seed: 'KabirSmile', licenseNote: 'CC BY 4.0' },
   { id: 'boy-karthik', label: 'Karthik', category: 'boys', style: notionists, seed: 'KarthikCool', licenseNote: 'CC0 1.0' },
-  { id: 'boy-dev', label: 'Dev', category: 'boys', style: openPeeps, seed: 'DevMeadow', licenseNote: 'CC0 1.0' },
 
+  { id: 'fam-mother', label: 'Mother', category: 'girls', style: lorelei, seed: 'MotherGrace', licenseNote: 'CC0 1.0' },
+  { id: 'fam-aunt', label: 'Aunt', category: 'girls', style: micah, seed: 'AuntWarmth', licenseNote: 'CC BY 4.0' },
+  { id: 'fam-grandma', label: 'Grandma', category: 'girls', style: openPeeps, seed: 'GrandmaKind', licenseNote: 'CC0 1.0' },
+  { id: 'fam-sister', label: 'Sister', category: 'girls', style: lorelei, seed: 'SisterBright', licenseNote: 'CC0 1.0' },
   { id: 'girl-ananya', label: 'Ananya', category: 'girls', style: lorelei, seed: 'AnanyaLotus', licenseNote: 'CC0 1.0' },
-  { id: 'girl-divya', label: 'Divya', category: 'girls', style: adventurer, seed: 'DivyaBloom', licenseNote: 'CC BY 4.0' },
   { id: 'girl-meera', label: 'Meera', category: 'girls', style: micah, seed: 'MeeraRose', licenseNote: 'CC BY 4.0' },
-  { id: 'girl-sita', label: 'Sita', category: 'girls', style: bigSmile, seed: 'SitaBright', licenseNote: 'CC BY 4.0' },
-  { id: 'girl-kavya', label: 'Kavya', category: 'girls', style: lorelei, seed: 'KavyaLeaf', licenseNote: 'CC0 1.0' },
 
+  { id: 'fun-doctor', label: 'Scholar', category: 'playful', style: notionists, seed: 'FamilyScholar', licenseNote: 'CC0 1.0' },
   { id: 'fun-spark', label: 'Spark', category: 'playful', style: funEmoji, seed: 'FamilySpark', licenseNote: 'CC BY 4.0' },
-  { id: 'fun-sunny', label: 'Sunny', category: 'playful', style: funEmoji, seed: 'SunnyLeaf', licenseNote: 'CC BY 4.0' },
-  { id: 'fun-leafy', label: 'Leafy', category: 'playful', style: thumbs, seed: 'GreenWave', licenseNote: 'CC0 1.0' },
-  { id: 'fun-buddy', label: 'Buddy', category: 'playful', style: thumbs, seed: 'HappyFam', licenseNote: 'CC0 1.0' },
+  { id: 'fun-buddy', label: 'Buddy', category: 'playful', style: bigSmile, seed: 'HappyFam', licenseNote: 'CC BY 4.0' },
 ];
 
 let cachedLibrary: IllustratedAvatarOption[] | null = null;
@@ -60,7 +61,7 @@ export function getIllustratedAvatars(): IllustratedAvatarOption[] {
   cachedLibrary = AVATAR_SPECS.map((spec) => {
     const svg = createAvatar(spec.style, {
       seed: spec.seed,
-      backgroundColor: GREEN_BG,
+      backgroundColor: PEACOCK_BG,
       size: 160,
     }).toString();
     return {
@@ -76,9 +77,9 @@ export function getIllustratedAvatars(): IllustratedAvatarOption[] {
 
 export function generateDeterministicAvatarDataUrl(name: string): string {
   const clean = name.trim() || 'FamilyMember';
-  const svg = createAvatar(thumbs, {
+  const svg = createAvatar(notionists, {
     seed: clean,
-    backgroundColor: GREEN_BG,
+    backgroundColor: PEACOCK_BG,
     size: 160,
   }).toString();
   return svgToDataUrl(svg);

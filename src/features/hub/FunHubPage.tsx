@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { BookOpen, Dices, Gamepad2, Image, Crown, Sparkles, Volume2, X } from 'lucide-react';
+import { BookOpen, Dices, Gamepad2, Image, Crown, Sparkles, Volume2, X, Brain } from 'lucide-react';
 import ChessGame from './games/ChessGame';
 import PhotoJigsawGame from './games/PhotoJigsawGame';
 import BoardGamesRoom from './games/BoardGamesRoom';
+import BrainGamesHub from './games/BrainGames';
 import {
   BubbleBurstCanvas,
   FruitSliceCanvas,
@@ -18,7 +19,7 @@ import {
 import { FAMILY_QUOTES } from '../../data/quotes';
 import WavePanel from '../../components/layout/WavePanel';
 
-type HubSection = 'chess' | 'jigsaw' | 'board' | 'arcade' | 'stories' | 'facts';
+type HubSection = 'chess' | 'jigsaw' | 'board' | 'arcade' | 'brain' | 'stories' | 'facts';
 
 export default function FunHubPage() {
   const [section, setSection] = useState<HubSection>('chess');
@@ -41,6 +42,7 @@ export default function FunHubPage() {
     { id: 'jigsaw', label: 'Photo / Selfie Jigsaw', icon: Image },
     { id: 'board', label: 'Ludo & Snakes', icon: Dices },
     { id: 'arcade', label: 'Tic-Tac-Toe & Arcade', icon: Gamepad2 },
+    { id: 'brain', label: '2048, Stroop & Trivia', icon: Brain },
     { id: 'stories', label: 'Stories & Epics', icon: BookOpen },
     { id: 'facts', label: 'Wisdom & Quotes', icon: Sparkles },
   ];
@@ -113,6 +115,8 @@ export default function FunHubPage() {
             {arcadeChoice === 'memory' && <MemoryMathPanel />}
           </div>
         )}
+
+        {section === 'brain' && <BrainGamesHub />}
 
         {section === 'stories' && (
           <div className="space-y-4">

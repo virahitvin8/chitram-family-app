@@ -49,7 +49,6 @@ const ChatPage = lazy(() => import('../features/chat/ChatPage'));
 const FunHubPage = lazy(() => import('../features/hub/FunHubPage'));
 const VaultPage = lazy(() => import('../features/vault/VaultPage'));
 const FamilyMapPage = lazy(() => import('../features/map/FamilyMapPage'));
-const AstraOfflinePage = lazy(() => import('../features/astra/AstraOfflinePage'));
 const TvConnectPage = lazy(() => import('../features/tvconnect/TvConnectPage'));
 const AdminDashboardPage = lazy(() => import('../features/admin/AdminDashboardPage'));
 const HowItWorksPage = lazy(() => import('../features/guide/HowItWorksPage'));
@@ -333,8 +332,6 @@ function FamilyPlayerRoot() {
         return <VaultPage />;
       case 'map':
         return <FamilyMapPage />;
-      case 'astra':
-        return <AstraOfflinePage />;
       case 'tvconnect':
         return <TvConnectPage />;
       case 'admin':

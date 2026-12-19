@@ -13,6 +13,8 @@ import {
   Share2,
   ChevronDown,
   ChevronUp,
+  ArrowLeft,
+  Settings2,
 } from 'lucide-react';
 import { loadCuratedFamilyFeeds, searchYouTube } from '../../services/youtubeService';
 import { DEFAULT_FOLLOWED_CHANNELS, type FollowedChannelCategory } from '../../data/followedChannels';
@@ -59,6 +61,7 @@ export default function YouTubePage() {
   const [selectedSection, setSelectedSection] = useState<'All' | FollowedChannelCategory>('All');
   const [selectedChannel, setSelectedChannel] = useState<string>('ALL');
   const [shortSlideIndex, setShortSlideIndex] = useState(0);
+  const [shortsGearOpen, setShortsGearOpen] = useState(false);
 
   const visibleChannels = useMemo(
     () =>
@@ -331,10 +334,72 @@ export default function YouTubePage() {
           No videos matched right now. Switch back to “All Followed Channels” or clear your search.
         </div>
       ) : kind === 'short' ? (
-        <div className="h-[calc(100dvh-260px)] min-h-[500px] rounded-3xl overflow-hidden bg-black border border-[#3f7e52] relative">
+        <div className="fixed inset-0 z-50 bg-black flex flex-col">
+          {/* Top Full-Screen Shorts Controls: Back & Gear Content Picker */}
+          <div className="absolute top-3 left-3 right-3 z-30 flex items-center justify-between gap-2 pointer-events-none">
+            <button
+              type="button"
+              onClick={() => {
+                setShortsGearOpen(false);
+                setKind('video');
+              }}
+              className="pointer-events-auto min-h-[44px] px-3.5 rounded-2xl bg-[#071e30]/90 backdrop-blur-md border border-[#1d6f8a] text-white text-xs font-extrabold flex items-center gap-1.5 shadow-lg"
+            >
+              <ArrowLeft className="w-4 h-4 text-[#2dd4bf]" />
+              Back
+            </button>
+
+            <div className="px-3 py-1.5 rounded-full bg-[#071e30]/85 border border-[#1d6f8a] text-[11px] font-extrabold text-[#bae6fd]">
+              Shorts • {selectedSection}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setShortsGearOpen((v) => !v)}
+              className="pointer-events-auto w-11 h-11 rounded-2xl bg-[#071e30]/90 backdrop-blur-md border border-[#1d6f8a] text-[#fbbf24] flex items-center justify-center shadow-lg"
+              aria-label="Change Shorts Content Category"
+            >
+              <Settings2 className="w-5 h-5" />
+            </button>
+          </div>
+
+          {/* Gear Category Sheet */}
+          {shortsGearOpen && (
+            <div className="absolute top-16 right-3 left-3 sm:left-auto sm:w-80 z-30 rounded-3xl fp-glass-green p-4 space-y-3 shadow-2xl">
+              <p className="text-xs font-extrabold text-[#fbbf24] uppercase tracking-wider">
+                Choose Shorts Category
+              </p>
+              <div className="flex flex-wrap gap-1.5">
+                {YT_SECTIONS.map((sec) => (
+                  <button
+                    key={sec}
+                    type="button"
+                    onClick={() => {
+                      setSelectedSection(sec);
+                      setSelectedChannel('ALL');
+                      setSubmittedQuery('');
+                      setShortSlideIndex(0);
+                      setShortsGearOpen(false);
+                    }}
+                    className={`min-h-[36px] px-3 rounded-full text-xs font-extrabold ${
+                      selectedSection === sec && !submittedQuery
+                        ? 'bg-[#22C55E] text-white'
+                        : 'bg-[#071e30] border border-[#1d6f8a] text-[#bae6fd]'
+                    }`}
+                  >
+                    {sec === 'Devotional' ? 'Telugu God Songs / Bhakti' : sec}
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] text-[#bae6fd]">
+                If any studio channel blocks embedded playback (e.g., ETPL), tap <strong>YT App</strong> to open directly.
+              </p>
+            </div>
+          )}
+
           <Swiper
             direction="vertical"
-            className="w-full h-full"
+            className="w-full h-full flex-1"
             onSlideChange={(sw) => setShortSlideIndex(sw.activeIndex)}
           >
             {baseItems.map((item, idx) => (
@@ -346,32 +411,35 @@ export default function YouTubePage() {
                       title={item.title}
                       allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                       allowFullScreen
-                      className="w-full max-w-[440px] h-full min-h-[360px] border-0"
+                      className="w-full max-w-[480px] h-full border-0"
                     />
                   ) : (
                     <img
                       src={item.thumbnailUrl}
                       alt={item.title}
-                      className="w-full max-w-[440px] h-full object-cover opacity-85"
+                      className="w-full max-w-[480px] h-full object-cover opacity-85"
                     />
                   )}
                 </div>
 
                 <div className="absolute bottom-4 left-4 right-4 z-10 flex items-end justify-between gap-3 pointer-events-none">
-                  <div className="px-4 py-2.5 rounded-2xl bg-[#0c291b]/90 border border-[#3f7e52] pointer-events-auto max-w-md">
-                    <p className="text-xs font-extrabold text-[#4ade80]">{item.channelTitle || 'YouTube'}</p>
+                  <div className="px-4 py-2.5 rounded-2xl bg-[#071e30]/90 border border-[#1d6f8a] pointer-events-auto max-w-md">
+                    <p className="text-xs font-extrabold text-[#2dd4bf]">{item.channelTitle || 'YouTube'}</p>
                     <p className="text-sm font-bold text-white line-clamp-2">{item.title}</p>
                   </div>
                   <div className="flex flex-col gap-2 pointer-events-auto">
                     <button
-                      onClick={() => openWatchItem(item)}
-                      className="min-h-[44px] px-3.5 rounded-xl bg-[#22C55E] text-[#052e16] text-xs font-extrabold"
+                      onClick={() => {
+                        setKind('video');
+                        openWatchItem(item);
+                      }}
+                      className="min-h-[44px] px-3.5 rounded-xl bg-[#22C55E] text-white text-xs font-extrabold"
                     >
                       Resize Player
                     </button>
                     <button
                       onClick={() => openExternalHttpUrl(item.sourceUrl)}
-                      className="min-h-[44px] px-3.5 rounded-xl bg-[#0c291b]/90 border border-[#3f7e52] text-white text-xs font-bold flex items-center gap-1"
+                      className="min-h-[44px] px-3.5 rounded-xl bg-[#071e30]/90 border border-[#1d6f8a] text-white text-xs font-bold flex items-center gap-1"
                     >
                       <ExternalLink className="w-3.5 h-3.5" />
                       YT App

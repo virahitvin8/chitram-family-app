@@ -1,30 +1,30 @@
-/* FamilyPlayer — Living-Green Grass & Wave Design System */
+/* FamilyPlayer — Peacock Blue-to-Teal-to-Gold & 1980s/90s Zen Tech Design System */
 
 :root {
-  --fp-forest-deep: #052e16;
-  --fp-forest-base: #0c291b;
-  --fp-card: #103624;
-  --fp-card-hi: #164730;
-  --fp-border: #3f7e52;
-  --fp-grass-light: #4ade80;
-  --fp-grass-mid: #22c55e;
-  --fp-grass-dark: #15803d;
+  --fp-peacock-deep: #061826;
+  --fp-peacock-navy: #0a2538;
+  --fp-card: #0b2f44;
+  --fp-card-hi: #0f3f58;
+  --fp-border: #1d6f8a;
+  --fp-teal-light: #2dd4bf;
+  --fp-teal-mid: #0d9488;
+  --fp-blue-mid: #0284c7;
   --fp-gold: #fbbf24;
   --fp-gold-deep: #d97706;
   --fp-danger: #e11d48;
   --fp-text: #f8fafc;
-  --fp-text-muted: #cbead5;
+  --fp-text-muted: #bae6fd;
 }
 
 body {
   font-family: var(--fp-font-sans, 'Inter', 'Noto Sans Telugu', system-ui, -apple-system, sans-serif);
   background: linear-gradient(
     180deg,
-    #052e16 0%,
-    #0f4c29 28%,
-    #15803d 56%,
-    #14532d 80%,
-    #052e16 100%
+    #04131f 0%,
+    #082f49 26%,
+    #0c5f73 54%,
+    #0f766e 78%,
+    #04131f 100%
   ) fixed !important;
   color: var(--fp-text) !important;
   min-height: 100vh;
@@ -34,39 +34,53 @@ h1, h2, h3, button {
   font-family: var(--fp-font-display, 'Inter', 'Noto Sans Telugu', system-ui, sans-serif);
 }
 
-/* Unify legacy dark utilities seamlessly into Living-Green tokens */
+/* Remap surfaces cleanly into Peacock Indigo / Sapphire / Teal */
 .bg-\[\#0B0B0F\],
 .bg-\[\#0B0B0F\]\/90,
-.bg-\[\#0B0B0F\]\/95 {
-  background-color: rgba(8, 34, 21, 0.94) !important;
+.bg-\[\#0B0B0F\]\/95,
+.bg-\[\#0c291b\],
+.bg-\[\#0c291b\]\/80,
+.bg-\[\#0c291b\]\/90 {
+  background-color: rgba(7, 30, 48, 0.94) !important;
 }
 
 .bg-\[\#111117\],
-.bg-\[\#111117\]\/95 {
-  background: linear-gradient(180deg, #0b3320 0%, #072617 100%) !important;
+.bg-\[\#111117\]\/95,
+.bg-\[\#0b3320\]\/95 {
+  background: linear-gradient(180deg, #082942 0%, #051c2e 100%) !important;
 }
 
-.bg-\[\#16161D\] {
-  background: rgba(16, 54, 36, 0.94) !important;
+.bg-\[\#16161D\],
+.bg-\[\#103624\] {
+  background: rgba(11, 47, 68, 0.94) !important;
 }
 
-.bg-\[\#20202A\] {
-  background: #164730 !important;
+.bg-\[\#20202A\],
+.bg-\[\#164730\] {
+  background: #0f3f58 !important;
 }
 
-.border-\[\#272733\] {
+.border-\[\#272733\],
+.border-\[\#3f7e52\] {
   border-color: var(--fp-border) !important;
 }
 
-.text-\[\#A1A1AA\] {
+.text-\[\#A1A1AA\],
+.text-\[\#cbead5\],
+.text-\[\#dcfce7\] {
   color: var(--fp-text-muted) !important;
+}
+
+.text-\[\#86efac\],
+.text-\[\#4ade80\] {
+  color: var(--fp-teal-light) !important;
 }
 
 .text-\[\#F4F4F6\] {
   color: var(--fp-text) !important;
 }
 
-/* Tactile button feel */
+/* Tactile 1980s/90s hardware-inspired button feel */
 button, a[class*="rounded-"] {
   transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.14s ease, background-color 0.14s ease;
 }
@@ -76,25 +90,26 @@ button:active:not(:disabled) {
 }
 
 .bg-\[\#22C55E\] {
-  background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%) !important;
-  box-shadow: 0 4px 0 #14532d, inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  background: linear-gradient(135deg, #0ea5e9 0%, #0d9488 100%) !important;
+  color: #f8fafc !important;
+  box-shadow: 0 4px 0 #074463, inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
 .bg-\[\#3B82F6\] {
-  background: linear-gradient(180deg, #38bdf8 0%, #0284c7 100%) !important;
+  background: linear-gradient(135deg, #38bdf8 0%, #0284c7 100%) !important;
   box-shadow: 0 4px 0 #075985, inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
 .bg-\[\#F59E0B\] {
-  background: linear-gradient(180deg, #fde047 0%, #d97706 100%) !important;
+  background: linear-gradient(135deg, #fde047 0%, #d97706 100%) !important;
   box-shadow: 0 4px 0 #78350f, inset 0 1px 0 rgba(255, 255, 255, 0.4);
 }
 
-/* Replace legacy Netflix-red CTA fills & focus/border accents with vibrant leaf-green (except explicit hangup/danger classes) */
+/* Peacock Teal/Sapphire primary CTAs (preserving explicit hangup/danger classes) */
 .bg-\[\#E50914\]:not(.fp-danger) {
-  background: linear-gradient(180deg, #4ade80 0%, #16a34a 100%) !important;
-  color: #052e16 !important;
-  box-shadow: 0 4px 0 #14532d, inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  background: linear-gradient(135deg, #0ea5e9 0%, #0d9488 100%) !important;
+  color: #f8fafc !important;
+  box-shadow: 0 4px 0 #074463, inset 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
 .text-\[\#E50914\]:not(.fp-danger) {
@@ -112,14 +127,14 @@ button:active:not(:disabled) {
 }
 
 .fp-wave-hero {
-  background: linear-gradient(135deg, #22c55e 0%, #16a34a 45%, #0f5132 100%);
-  border: 1px solid rgba(134, 239, 172, 0.42);
-  box-shadow: 0 14px 32px -12px rgba(5, 46, 22, 0.85);
+  background: linear-gradient(135deg, #0284c7 0%, #0d9488 52%, #062238 100%);
+  border: 1px solid rgba(56, 189, 248, 0.42);
+  box-shadow: 0 14px 32px -12px rgba(4, 19, 31, 0.9);
 }
 
 .fp-glass-green {
-  background: linear-gradient(160deg, rgba(22, 71, 48, 0.92) 0%, rgba(10, 41, 26, 0.95) 100%);
-  border: 1px solid rgba(74, 222, 128, 0.28);
+  background: linear-gradient(160deg, rgba(12, 54, 79, 0.92) 0%, rgba(6, 26, 42, 0.96) 100%);
+  border: 1px solid rgba(45, 212, 191, 0.28);
 }
 
 /* Organic Animations */
@@ -259,5 +274,5 @@ button:active:not(:disabled) {
 }
 
 [data-low-power="true"] body {
-  background: #052e16 !important;
+  background: #04131f !important;
 }

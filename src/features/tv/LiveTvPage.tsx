@@ -5,7 +5,7 @@ import { Virtual } from 'swiper/modules';
 import type { Swiper as SwiperInstance } from 'swiper';
 import Hls from 'hls.js';
 import 'swiper/css';
-import { Tv, Volume2, VolumeX, LayoutGrid, X, Share2, SkipForward, RefreshCw, Maximize2, Minimize2, Gauge } from 'lucide-react';
+import { Tv, Volume2, VolumeX, LayoutGrid, X, Share2, SkipForward, RefreshCw, Maximize2, Minimize2, Gauge, RotateCw } from 'lucide-react';
 import { loadIptvChannels } from '../../services/tvService';
 import { filterChannelsForBracket, matchesTvCategory } from '../../services/m3uParser';
 import {
@@ -77,6 +77,10 @@ function ActiveChannelVideo({
       if (alive && video.readyState < 2) {
         setStalled(true);
         setBuffering(false);
+        // Gazibo-TV pattern: automatically advance past dead streams unless user already paused/stopped
+        window.setTimeout(() => {
+          if (alive) onSkipNext();
+        }, 1600);
       }
     }, stallTimeoutMs);
 
@@ -184,7 +188,7 @@ function ActiveChannelVideo({
           <div>
             <h3 className="text-xl font-extrabold text-[#F4F4F6]">{channel.name} is offline</h3>
             <p className="text-sm text-[#A1A1AA] mt-1">
-              Free live TV streams occasionally go offline.
+              Skipping to next live channel or tap Retry below. (Paid channels like Star Maa/Zee require personal JioTV/TataPlay bridge.)
             </p>
           </div>
           <div className="flex flex-wrap gap-3 justify-center">
@@ -216,6 +220,7 @@ export default function LiveTvPage() {
   const [muted, setMuted] = useState(false);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [fullScreen, setFullScreen] = useState(false);
+  const [landscapeMode, setLandscapeMode] = useState(false);
   const [category, setCategory] = useState<TvCategory>('Telugu');
   const [networkProfile, setNetworkProfile] = useState<NetworkPlaybackProfile>(getSavedNetworkProfile);
   const [syncNonce, setSyncNonce] = useState(0);
@@ -262,6 +267,20 @@ export default function LiveTvPage() {
       }
     }
   }, [activeTvChannel, filteredChannels.length]);
+
+  const toggleOrientation = async () => {
+    const next = !landscapeMode;
+    setLandscapeMode(next);
+    if (next) setFullScreen(true);
+    try {
+      const ori = (window.screen as any)?.orientation;
+      if (next && ori?.lock) {
+        await ori.lock('landscape').catch(() => {});
+      } else if (!next && ori?.unlock) {
+        ori.unlock();
+      }
+    } catch {}
+  };
 
   const currentChannel = filteredChannels[activeIndex];
 
@@ -389,6 +408,19 @@ export default function LiveTvPage() {
             <Share2 className="w-6 h-6" />
           </button>
         )}
+
+        <button
+          onClick={toggleOrientation}
+          className={`w-14 h-14 rounded-2xl backdrop-blur-md border flex items-center justify-center shadow-lg ${
+            landscapeMode
+              ? 'bg-[#22C55E] text-[#052e16] border-[#4ade80]'
+              : 'bg-black/75 border-white/15 text-[#fbbf24]'
+          }`}
+          aria-label="Toggle Horizontal / Vertical Screen"
+          title={landscapeMode ? 'Switch to Vertical' : 'Switch to Horizontal'}
+        >
+          <RotateCw className="w-6 h-6" />
+        </button>
 
         <button
           onClick={() => setFullScreen(!fullScreen)}

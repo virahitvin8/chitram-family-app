@@ -81,7 +81,7 @@ export async function searchYouTube(
     }
   } catch {}
 
-  const cacheKey = `${trimmed.toLowerCase()}|${kind}|IN`;
+  const cacheKey = `${trimmed.toLowerCase()}|${kind}|embed|IN`;
 
   // 2. Check local cache
   const localHit = readLocalCache(cacheKey);
@@ -120,6 +120,7 @@ export async function searchYouTube(
     const params = new URLSearchParams({
       part: 'snippet',
       type: 'video',
+      videoEmbeddable: 'true',
       maxResults: '18',
       safeSearch: 'strict',
       q,

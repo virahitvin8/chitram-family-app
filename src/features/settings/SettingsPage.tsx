@@ -366,17 +366,6 @@ export default function SettingsPage() {
             {lowPowerMode ? 'ON' : 'OFF'}
           </span>
         </button>
-
-        <button
-          onClick={() => setActiveTab('astra')}
-          className="sm:col-span-2 min-h-[54px] px-4 rounded-xl bg-[#0c291b] border border-[#fbbf24]/60 text-[#fde047] font-extrabold flex items-center justify-between text-sm"
-        >
-          <span className="flex items-center gap-2">
-            <Satellite className="w-5 h-5 text-[#fbbf24]" />
-            Open Astra Offline Resilience, Emergency Kit &amp; Map Packs
-          </span>
-          <span>Open →</span>
-        </button>
       </section>
 
       {/* OTA & App Version */}
