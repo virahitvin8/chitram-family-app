@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Hls from 'hls.js';
-import { ExternalLink, Maximize2, Minimize2, PlayCircle, RectangleHorizontal, Gauge, RefreshCw } from 'lucide-react';
+import { ExternalLink, Maximize2, Minimize2, PlayCircle, RectangleHorizontal, Gauge, RefreshCw, Headphones } from 'lucide-react';
 import type { MediaItem } from '../../types/media';
 import { normalizeMediaLink } from '../../services/linkNormalizer';
 import { saveWatchProgress } from '../../services/vaultService';
@@ -65,6 +65,7 @@ export default function UniversalPlayer({
   const hlsRef = useRef<Hls | null>(null);
   const [qualityLevels, setQualityLevels] = useState<{ index: number; height: number }[]>([]);
   const [selectedLevel, setSelectedLevel] = useState<number>(-1);
+  const [audioOnly, setAudioOnly] = useState(false);
 
   const normalized = useMemo(() => {
     try {
@@ -365,6 +366,27 @@ export default function UniversalPlayer({
     }
   }, [startTime]);
 
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  useEffect(() => {
+    if (typeof navigator === 'undefined' || !('mediaSession' in navigator) || !videoRef.current) return;
+    const video = videoRef.current;
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: item.title,
+        artist: item.channelTitle || 'FamilyPlayer',
+        artwork: item.thumbnailUrl ? [{ src: item.thumbnailUrl, sizes: '512x512', type: 'image/jpeg' }] : [],
+      });
+      navigator.mediaSession.setActionHandler('play', () => video.play().catch(() => {}));
+      navigator.mediaSession.setActionHandler('pause', () => video.pause());
+      navigator.mediaSession.setActionHandler('seekbackward', () => {
+        video.currentTime = Math.max(0, video.currentTime - 10);
+      });
+      navigator.mediaSession.setActionHandler('seekforward', () => {
+        video.currentTime = Math.min(video.duration || video.currentTime + 10, video.currentTime + 10);
+      });
+    } catch {}
+  }, [item.id, item.title, item.channelTitle, item.thumbnailUrl]);
+
   const handleOpenMedia3 = async () => {
     setNativeResumeMsg('');
     try {
@@ -469,6 +491,19 @@ export default function UniversalPlayer({
           )}
 
           <button
+            onClick={() => setAudioOnly((v) => !v)}
+            className={`px-3 py-1.5 rounded-xl text-xs font-extrabold flex items-center gap-1 border ${
+              audioOnly
+                ? 'bg-[#22C55E] text-white border-[#38bdf8]'
+                : 'bg-[#0c291b] border-[#3f7e52] text-[#bae6fd]'
+            }`}
+            title="Play stream as an Audio-Only Music Player"
+          >
+            <Headphones className="w-3.5 h-3.5" />
+            {audioOnly ? 'Music Mode ON' : 'Audio Only'}
+          </button>
+
+          <button
             onClick={() => {
               if (videoRef.current) {
                 recoverAudioVideoSync(videoRef.current);
@@ -501,7 +536,9 @@ export default function UniversalPlayer({
         </p>
       )}
 
-      <div className={`relative ${containerSizeClass} bg-black rounded-2xl overflow-hidden border border-[#3f7e52]`}>
+      <div
+        className={`relative ${audioOnly ? 'h-44 rounded-2xl' : `${containerSizeClass} rounded-2xl`} bg-black overflow-hidden border border-[#1d6f8a]`}
+      >
         <video
           key={item.id + item.sourceUrl}
           ref={videoRef}
@@ -510,8 +547,18 @@ export default function UniversalPlayer({
           preload="metadata"
           autoPlay={autoPlay}
           poster={item.thumbnailUrl}
-          className="w-full h-full object-contain bg-black"
+          className={audioOnly ? 'w-full h-14 absolute bottom-2 left-0 right-0 z-20 px-2 bg-transparent' : 'w-full h-full object-contain bg-black'}
         />
+
+        {audioOnly && (
+          <div className="absolute inset-0 bg-gradient-to-br from-[#061826] via-[#0c4a6e] to-[#0f766e] flex flex-col items-center justify-center pb-12 px-4 text-center">
+            <Headphones className="w-9 h-9 text-[#fbbf24] mb-1.5 animate-pulse" />
+            <p className="text-sm font-extrabold text-white line-clamp-1">{item.title}</p>
+            <p className="text-[11px] font-mono text-[#bae6fd]">
+              Audio-Only Music Mode • Lockscreen controls active
+            </p>
+          </div>
+        )}
 
         {buffering && !diagnostic && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">

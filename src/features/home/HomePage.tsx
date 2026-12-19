@@ -11,7 +11,6 @@ import {
   Newspaper,
   Gamepad2,
   MapPin,
-  Satellite,
   Sparkles,
   ExternalLink,
 } from 'lucide-react';

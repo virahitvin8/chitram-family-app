@@ -1,86 +1,65 @@
-# FamilyPlayer (`v3.3.0`)
+# FamilyPlayer
 
-> **Ad-Free Family Media, Multilingual Live TV, Full-Screen Shorts, Brain Games, Way2News/Inshorts Cards, 6-Digit TV Connect & Family Chat Hub**  
-> Built in a **Peacock Blue → Teal → Gold** retro-zen design as a **PWA + Android APK + iOS IPA** (Capacitor) with **automatic SHA-256 verified Over-The-Air (OTA) updates**.  
-> Direct Downloads: [Android APK (`FamilyPlayer.apk`)](https://github.com/virahitvin8/chitram-family-app/releases/latest/download/FamilyPlayer.apk) • [iOS IPA (`FamilyPlayer-iOS-Unsigned.ipa`)](https://github.com/virahitvin8/chitram-family-app/releases/latest) • [Live Web PWA](https://chitrama.netlify.app)
+> **One private place for the whole family to watch, talk, play, read, and find each other.**  
+> Built in a **Peacock Blue → Teal → Gold** design across **Android APK**, **iOS IPA**, and **Web PWA**, with automatic OTA updates and zero app-level ads.
+
+- **Android APK (Signed):** [Download `FamilyPlayer.apk`](https://github.com/virahitvin8/chitram-family-app/releases/latest/download/FamilyPlayer.apk)
+- **iOS IPA (Sideload / AltStore):** [Latest GitHub Release (`FamilyPlayer-iOS-Unsigned.ipa`)](https://github.com/virahitvin8/chitram-family-app/releases/latest)
+- **Web PWA:** [Open `chitrama.netlify.app`](https://chitrama.netlify.app)
 
 ---
 
-## Visual Architecture (GitHub Mermaid Diagrams)
+## Why We Built FamilyPlayer
 
-### 1. System Architecture (Client-Direct Streaming)
+Most families juggle five separate apps every day: WhatsApp for chat, YouTube for clips, a browser for news, a TV remote for channels, and random game apps filled with ads. Each app pulls people into separate algorithms and keeps grandparents, kids, and parents apart.
+
+FamilyPlayer puts everything into **one shared family room**:
+- A grandfather watches Telugu devotional Live TV or reads a 60-word Telugu news card, then shares a link into **Family Group** in one tap.
+- Two relatives play Chess, Snakes & Ladders, or Ludo while **their active turn & score updates post automatically to Family Group** for everyone else to cheer on.
+- Parents open **Connect Me** to see named emoji pins connected by dashed flight-tracking lines and tap any member to zoom to their location.
+
+---
+
+## Side-by-Side Screen Guide
+
+| Screen | What It Does | How It Connects the Family |
+|---|---|---|
+| **Home** | Clean launch pad with welcome avatar, room switcher, recent Vault movies, and live `Family Group` updates | Shows what relatives shared or played without switching apps |
+| **Live TV** | Swipeable streams across `Telugu`, `English`, `Hindi`, `Indian`, `Science`, `Historical`, `Kids`, `Devotional`, `News`, `Movies`, and `Music` | Auto-skips dead streams, adjusts bitrate on slow 2G/3G links, rotates `Portrait ↔ Landscape`, and shares channels to chat |
+| **YouTube & Shorts** | `Long Videos` grid + true full-screen vertical `Shorts` swipe with `← Back` and a `⚙` category picker | Embeds `youtube-nocookie.com` feeds (`videoEmbeddable=true` search + 20 RSS channels) with 1-tap share to `Family Group` |
+| **Family Chat** | `Family Group` + private 1-on-1 DMs with photos, cross-device `webm`/`mp4` voice notes, and WebRTC HD voice/video calls | Shares movies, channels, and game results inline; rings closed devices via FCM HTTP v1 push |
+| **Fun Hub** | `Chess` (Bot & 1v1), `Photo Jigsaw`, `Ludo`, `Snakes & Ladders`, `Tic-Tac-Toe`, `Bubble Burst`, `Fruit Slice`, `2048`, `Stroop`, `Memory Matrix`, `Trivia`, and offline `Stories` (`Telugu`, `Hindi`, `English`, `Indian`, `Science`, `Historical`, `Kids`, `Devotional`) | Live turn clocks highlight the active player (`Akshit` vs opponent) and post match results to `Family Group` |
+| **Connect Me** | Opt-in GPS map with auto-detected self pin, dashed flight-tracking arcs, and member cards | Tap any family member below the map to `flyTo` their pin or start a voice/video call |
+| **News** | Swipeable ↑↓ cards in `తెలుగు` (Way2News-style), `हिन्दी`, and `English` (Inshorts-style) across India, Science, Historical, Kids & Devotional | Clean RSS summaries stripped of raw markup; swipe cards and share links to chat |
+| **Vault** | Family-shared movies and direct audio/video links with **Audio-Only Music Mode** (lockscreen MediaSession controls) and Android Media3 HW playback | Remembers watch position locally so you resume right where you left off |
+| **TV Connect** | 6-digit numeric pairing code (no QR scan, no HDMI cables) over Supabase Realtime Broadcast | Cast any movie, channel, or photo from phone to TV and control playback remotely |
+| **Settings** | Language (`English` / `తెలుగు`), Room Switcher, Quiet / Low-Power mode, OTA `Check for Updates` diagnostics, and Room Owner Admin tools | Keeps updates automatic via SHA-256 verified `@capgo/capacitor-updater` bundles |
+
+---
+
+## Architecture & Open-Source Foundations
+
 ```mermaid
 flowchart LR
-    U["Family Devices\n(Android APK / PWA / TV)"] --> SB["Supabase\n(Chat, TV Codes, Vault Links, Cache)"]
-    U --> YT["Official YouTube Embed\n(youtube-nocookie.com)"]
-    U --> IPTV["Free-TV / iptv-org\n(.m3u / .m3u8 Live Streams)"]
-    U --> DRIVE["Direct MP4 / MKV /\nGoogle Drive Links"]
-    style SB fill:#22C55E,color:#000
-    style U fill:#3B82F6,color:#fff
-```
-> **Zero video proxying:** Supabase stores *only* lightweight metadata (chat, room codes, movie links, watch progress, cached YouTube search JSON). Every device streams directly from the source, so unlimited relatives can watch simultaneously without server lag.
-
-### 2. Automatic Git → Phone OTA Update Pipeline
-```mermaid
-flowchart TD
-    PUSH["git push origin main"] --> CI["GitHub Actions\n(typecheck + vite build)"]
-    CI --> ZIP["Package dist/ into\nfamilyplayer-ota-bundle.zip\n+ ota-manifest.json"]
-    CI --> APK["Sign Android Release APK\n(com.ngrk.chitram)"]
-    ZIP --> PAGES["Deploy to GitHub Pages\n(gh-pages)"]
-    APK --> REL["Publish GitHub Release\n(FamilyPlayer.apk)"]
-    PAGES --> APP["Installed Mobile App\n(@capgo/capacitor-updater)"]
-    APP --> DONE["Updates Automatically\nWithout Reinstalling APK!"]
+    U["Family Devices\n(Android APK / iOS IPA / Web PWA)"] --> SB["Supabase\n(Room RLS Chat, TV Codes, Vault, Edge Functions)"]
+    U --> YT["YouTube\n(youtube-nocookie.com Embeds + RSS + Data API v3)"]
+    U --> IPTV["Live TV\n(iptv-org & Free-TV M3U8 + hls.js Slow-Net ABR)"]
+    U --> MAP["Connect Me\n(Leaflet + OpenStreetMap + Opt-in GPS)"]
+    U --> PUSH["Calls & Push\n(WebRTC + Firebase FCM HTTP v1)"]
 ```
 
-### 3. Phone ↔ TV 6-Digit Number-Code Connect (No QR, No Cables)
-```mermaid
-sequenceDiagram
-    participant TV as TV (TV Display Mode)
-    participant SB as Supabase Realtime Broadcast
-    participant Phone as Phone (Remote / Cast Mode)
-    TV->>TV: Generate 6-digit code (e.g. 482-915)
-    TV->>SB: Subscribe tv_pair_482915
-    Phone->>SB: User types 482915 & taps Connect
-    Phone->>SB: Cast Movie / Zap Live TV / Play / Pause / Mute
-    SB->>TV: Deliver command instantly
-    TV->>TV: Opens media or executes remote action
-```
+Built cleanly with open-source components and references:
+- **Core Stack:** `React 18`, `TypeScript`, `Vite`, `Tailwind CSS`, `Zustand`, `TanStack Query`, `Capacitor 8`, `AndroidX Media3 ExoPlayer`.
+- **Media & TV:** `hls.js` (custom slow-network low-bitrate startup & A/V sync recovery), `iptv-org/iptv` & `Free-TV/IPTV` public FTA playlists, `Gazibo-TV`-inspired dead-stream auto-skip.
+- **Games & Avatars:** `chess.js`, `@dicebear/collection` (`notionists`, `micah`, `lorelei`, `openPeeps`, `adventurer`), custom React/Canvas `2048`, `Stroop`, `Memory Matrix`, `Trivia`, `Ludo`, and `Snakes & Ladders`.
+- **OTA Pipeline:** `@capgo/capacitor-updater` with SHA-256 checksum verification (`ota-bundles` Supabase Storage + `app_config` + `chitrama.netlify.app/ota-manifest.json`).
 
 ---
 
-## Core Features
+## Compliance & Honest Platform Limits
 
-1. **Ultra-Simple Name-Only First Open:** Ask only their name → jump straight into **Home** (no email, no OTP, no restricted list). Switch age profiles anytime.
-2. **Age-Bracket Profiles (0–80):** `Little Kids (0–8)`, `Explorers (8–16)`, `Youth & Tech (16–25)`, `Adults (25–45)`, `Seniors (45–80)`.
-3. **Family Chat (`Family Group` + Personal DMs):**
-   - Strictly named **`Family Group`** for everyone + private 1-on-1 DMs
-   - Text, compressed **Photo Sharing**, **Voice Notes**, reply quotes, live emoji reactions
-   - One-tap **Share from FamilyPlayer** cards (Movies, Shorts, Live TV, Learning Hub)
-   - Unread badges + In-App Toasts + Web & **Native Android Local Notifications** (`@capacitor/local-notifications`)
-4. **Phone ↔ TV Connect (6-Digit Code):** No QR codes or cables — cast Movies/TV/Shorts/Hub and use your phone as a remote control over Supabase Realtime Broadcast.
-5. **Dual-Mode Swipeable Live TV (IPTV):** `swiper` Virtual Slides + active-only `hls.js` + adult/NSFW stripping + strict Kids whitelist + visual **Channels Grid** drawer + 5.5s stream fallback.
-6. **Family Movie Vault & Universal Player:** `@vidstack/react` + `hls.js` + official `youtube-nocookie.com` embed + Google Drive preview + **Open in VLC** + **Open in YouTube App**.
-7. **Dedicated Admin Dashboard + Interactive "How It Works" Page:** Password-protected Admin View (manage Vault, users, broadcast announcements, IPTV playlists, OTA status, and change Admin Password).
-
----
-
-## User Guide vs Admin Guide
-
-### For Family Members (User Point of View)
-1. **Install:** Download `FamilyPlayer.apk` from the latest GitHub Release (updates existing Chitram in-place) or open the GitHub Pages URL and tap **Add to Home Screen**.
-2. **Enter Your Name:** Type your name on the welcome screen — no password needed.
-3. **Watch & Learn:** Use **Home**, **Live TV** (swipe ↑↓ or tap **Channels**), **Shorts**, **Vault**, and **Hub**.
-4. **Chat:** Open **Chat** → **Family Group** to talk to everyone, or tap any member's name for private 1-on-1 DMs. Use the camera/mic/film buttons to send photos, voice notes, or movies.
-5. **Connect to TV:** Open FamilyPlayer on TV → tap **TV Connect** → **This Device is TV** to see a 6-digit code. Type that code on your phone to cast & remote-control.
-
-### For Admin (Admin Point of View)
-1. Tap the **Admin** shield tab (top bar on mobile / left rail on desktop).
-2. Enter your **Admin Password** (configured separately; can be changed anytime inside Admin Dashboard).
-3. Inside the Admin Dashboard you can:
-   - Send a live **Broadcast Announcement** banner to every family device
-   - Review active family members & delete outdated Vault movies/links
-   - Add custom `.m3u` / `.m3u8` Live TV playlists
-   - Monitor GitHub OTA update status & change the Admin Password
+- **YouTube (`AGENTS.md` §14–15):** Playback stays inside official `youtube-nocookie.com` embeds with permitted Data API v3 (`videoEmbeddable=true`) and public RSS feeds. FamilyPlayer does **not** strip YouTube-served ads, extract raw streams via `cookies.txt`/`yt-dlp`, or run background YouTube audio ripping. Audio-Only Music Mode with lockscreen controls applies to **Vault / direct audio & video streams**.
+- **Pay-TV DRM Channels:** Channels like Star Maa or Zee Telugu require active carrier/DTH Widevine DRM sessions and are not carried by public FTA `.m3u` lists.
 
 ---
 
@@ -88,13 +67,9 @@ sequenceDiagram
 
 ```bash
 npm install
-npm run dev         # Start Vite dev server
+npm run test        # Vitest unit & security suite
 npm run typecheck   # TypeScript check
-npm run build       # Typecheck + production PWA build
-npm run mobile:sync # Build + sync Capacitor Android
+npm run build       # Production Vite PWA build
+npm run ota:manifest
+npx cap sync android && npx cap sync ios
 ```
-
-### Supabase Setup
-Run in Supabase SQL Editor:
-1. `supabase/migrations/001_init.sql`
-2. `supabase/migrations/002_familyplayer_chat_ota.sql`
