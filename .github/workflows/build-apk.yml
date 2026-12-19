@@ -207,6 +207,7 @@ jobs:
 
   build-ios-archive:
     runs-on: macos-latest
+    needs: build-android-and-release
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v4
@@ -217,28 +218,101 @@ jobs:
           node-version: 22
           cache: 'npm'
 
+      - name: Read Unified Version Metadata
+        id: meta
+        run: |
+          set -euo pipefail
+          node -e '
+            const fs = require("fs");
+            const meta = JSON.parse(fs.readFileSync("./src/app/version.json", "utf8"));
+            const runNumber = Number(${{ github.run_number }});
+            const [maj, min] = String(meta.appVersion || "3.2.0").split(".");
+            console.log("version=" + `${maj}.${min}.${runNumber}`);
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, "version=" + `${maj}.${min}.${runNumber}\n`);
+          '
+
       - name: Install & Build Web Bundle
+        env:
+          VITE_APP_VERSION: ${{ steps.meta.outputs.version }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_YOUTUBE_API_KEY: ${{ secrets.VITE_YOUTUBE_API_KEY }}
         run: |
           npm ci
           npm run build
           npx cap sync ios
 
-      - name: Build Unsigned iOS Archive (Xcode)
+      - name: Build Unsigned or Signed iOS Archive & IPA
+        env:
+          IOS_CERTIFICATE_BASE64: ${{ secrets.IOS_CERTIFICATE_BASE64 }}
+          IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
+          IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          xcodebuild \
-            -project ios/App/App.xcodeproj \
-            -scheme App \
-            -configuration Release \
-            -sdk iphoneos \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            archive \
-            -archivePath ios/FamilyPlayer.xcarchive
-          zip -r FamilyPlayer-iOS-Unsigned-xcarchive.zip ios/FamilyPlayer.xcarchive
+          set -euo pipefail
+          if [ -n "$IOS_CERTIFICATE_BASE64" ] && [ -n "$IOS_PROVISIONING_PROFILE_BASE64" ] && [ -n "$APPLE_TEAM_ID" ]; then
+            KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
+            security create-keychain -p "temp-keychain-pass" "$KEYCHAIN_PATH"
+            security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+            security unlock-keychain -p "temp-keychain-pass" "$KEYCHAIN_PATH"
+            echo "$IOS_CERTIFICATE_BASE64" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+            security import "$RUNNER_TEMP/cert.p12" -P "$IOS_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN_PATH"
+            security list-keychain -d user -s "$KEYCHAIN_PATH"
+            mkdir -p ~/Library/MobileDevice/Provisioning\ Profiles
+            echo "$IOS_PROVISIONING_PROFILE_BASE64" | base64 --decode > ~/Library/MobileDevice/Provisioning\ Profiles/familyplayer.mobileprovision
+            xcodebuild \
+              -project ios/App/App.xcodeproj \
+              -scheme App \
+              -configuration Release \
+              -sdk iphoneos \
+              DEVELOPMENT_TEAM="$APPLE_TEAM_ID" \
+              archive \
+              -archivePath ios/FamilyPlayer.xcarchive
+            cat <<EOF > "$RUNNER_TEMP/ExportOptions.plist"
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0"><dict>
+            <key>method</key><string>ad-hoc</string>
+            <key>teamID</key><string>$APPLE_TEAM_ID</string>
+            <key>signingStyle</key><string>manual</string>
+          </dict></plist>
+          EOF
+            xcodebuild -exportArchive -archivePath ios/FamilyPlayer.xcarchive -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath ios/export || true
+            IPA_FOUND=$(find ios/export -name "*.ipa" | head -n 1 || true)
+            if [ -n "$IPA_FOUND" ]; then
+              cp "$IPA_FOUND" FamilyPlayer-iOS-Signed.ipa
+            fi
+            rm -f "$RUNNER_TEMP/cert.p12"
+          fi
 
-      - name: Upload Unsigned iOS Archive Artifact
+          if [ ! -f FamilyPlayer-iOS-Signed.ipa ]; then
+            xcodebuild \
+              -project ios/App/App.xcodeproj \
+              -scheme App \
+              -configuration Release \
+              -sdk iphoneos \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              archive \
+              -archivePath ios/FamilyPlayer.xcarchive
+            mkdir -p ios/Payload
+            cp -R ios/FamilyPlayer.xcarchive/Products/Applications/App.app ios/Payload/App.app
+            (cd ios && zip -r ../FamilyPlayer-iOS-Unsigned.ipa Payload)
+          fi
+          zip -r FamilyPlayer-iOS-xcarchive.zip ios/FamilyPlayer.xcarchive
+
+      - name: Upload iOS Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: FamilyPlayer-iOS-Unsigned
-          path: FamilyPlayer-iOS-Unsigned-xcarchive.zip
+          name: FamilyPlayer-iOS
+          path: |
+            FamilyPlayer-iOS-*.ipa
+            FamilyPlayer-iOS-xcarchive.zip
+
+      - name: Attach iOS IPA to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.meta.outputs.version }}
+          files: |
+            FamilyPlayer-iOS-*.ipa
