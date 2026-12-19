@@ -1,10 +1,10 @@
 {
-  "version": "3.3.40",
+  "version": "3.4.41",
   "minNativeVersionCode": 4,
-  "sha256": "9d27c996de13ebe61a2844693cfe7ce5e539c5d6f5329947c5e9f5576515e9c8",
-  "bytes": 2633995,
+  "sha256": "6eefd4e390a0b5dc37866deab8da345c41e0570ef0d7e9c3b75fc250ef2b938e",
+  "bytes": 2634548,
   "bundleUrl": "https://aorljuausaulfewubqze.supabase.co/storage/v1/object/public/ota-bundles/familyplayer-ota-bundle.zip",
   "apkUrl": "https://github.com/virahitvin8/chitram-family-app/releases/latest/download/FamilyPlayer.apk",
-  "notes": "Auto-built from commit 71fbab5263a90706887cc16842dbd22b6e4f26bc",
-  "publishedAt": "2026-12-19T15:07:20Z"
+  "notes": "Auto-built from commit f162b1ba7965075fb1d3bbe0b817eef4f8b4daa8",
+  "publishedAt": "2026-12-19T15:21:37Z"
 }
