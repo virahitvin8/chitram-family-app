@@ -11,6 +11,8 @@ import {
 } from 'lucide-react';
 import {
   fetchShortNews,
+  NEWS_CATEGORIES,
+  type NewsCategory,
   type NewsLanguage,
 } from '../../services/newsService';
 import { openExternalHttpUrl } from '../../services/nativeBridge';
@@ -21,6 +23,7 @@ import JumpingLogoLoader from '../../components/layout/JumpingLogoLoader';
 
 export default function NewsPage() {
   const [newsLang, setNewsLang] = useState<NewsLanguage>('te');
+  const [newsCategory, setNewsCategory] = useState<NewsCategory>('All');
   const [largeText, setLargeText] = useState(false);
   const [alertsOn, setAlertsOn] = useState(
     () => localStorage.getItem('fp_news_alerts_v1') === 'true'
@@ -34,11 +37,15 @@ export default function NewsPage() {
     refetchInterval: alertsOn ? 10 * 60 * 1000 : false,
   });
 
-  const items = data?.items || [];
+  const rawItems = data?.items || [];
+  const items =
+    newsCategory === 'All'
+      ? rawItems
+      : rawItems.filter((item) => item.category === newsCategory);
 
   useEffect(() => {
-    if (!alertsOn || items.length === 0) return;
-    const latestId = items[0].id;
+    if (!alertsOn || rawItems.length === 0) return;
+    const latestId = rawItems[0].id;
     const lastNotified = localStorage.getItem(`fp_last_news_${newsLang}`);
     if (lastNotified && lastNotified !== latestId) {
       if (Capacitor.isNativePlatform()) {
@@ -46,15 +53,15 @@ export default function NewsPage() {
           notifications: [
             {
               id: Math.floor(Date.now() % 100000),
-              title: `${items[0].sourceName} Breaking Update`,
-              body: items[0].title,
+              title: `${rawItems[0].sourceName} Breaking Update`,
+              body: rawItems[0].title,
             },
           ],
         }).catch(() => {});
       }
     }
     localStorage.setItem(`fp_last_news_${newsLang}`, latestId);
-  }, [alertsOn, items, newsLang]);
+  }, [alertsOn, rawItems, newsLang]);
 
   const toggleAlerts = async () => {
     const next = !alertsOn;
@@ -72,7 +79,11 @@ export default function NewsPage() {
           <div>
             <h1 className="text-2xl font-extrabold flex items-center gap-2.5">
               <Newspaper className="w-7 h-7 text-[#fbbf24]" />
-              {newsLang === 'te' ? 'తెలుగు షార్ట్ న్యూస్' : 'India Short News'}
+              {newsLang === 'te'
+                ? 'తెలుగు షార్ట్ న్యూస్'
+                : newsLang === 'hi'
+                  ? 'हिन्दी शॉर्ट न्यूज़'
+                  : 'India, Science & Heritage News'}
             </h1>
             <p className="text-xs text-[#dcfce7]">
               Official public publisher RSS summaries • Swipe ↑↓ like Shorts &amp; read full stories at source.
@@ -82,15 +93,34 @@ export default function NewsPage() {
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex rounded-xl bg-[#0c291b]/80 p-1 border border-[#4ade80]/30">
               <button
-                onClick={() => setNewsLang('te')}
+                onClick={() => {
+                  setNewsLang('te');
+                  setNewsCategory('All');
+                  setActiveSlide(0);
+                }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-extrabold ${
                   newsLang === 'te' ? 'bg-[#22C55E] text-[#052e16]' : 'text-[#cbead5]'
                 }`}
               >
-                తెలుగు News
+                తెలుగు
               </button>
               <button
-                onClick={() => setNewsLang('en')}
+                onClick={() => {
+                  setNewsLang('hi');
+                  setNewsCategory('All');
+                  setActiveSlide(0);
+                }}
+                className={`px-3 py-1.5 rounded-lg text-xs font-extrabold ${
+                  newsLang === 'hi' ? 'bg-[#22C55E] text-[#052e16]' : 'text-[#cbead5]'
+                }`}
+              >
+                हिन्दी
+              </button>
+              <button
+                onClick={() => {
+                  setNewsLang('en');
+                  setActiveSlide(0);
+                }}
                 className={`px-3 py-1.5 rounded-lg text-xs font-extrabold ${
                   newsLang === 'en' ? 'bg-[#22C55E] text-[#052e16]' : 'text-[#cbead5]'
                 }`}
@@ -133,10 +163,63 @@ export default function NewsPage() {
             </button>
           </div>
         </div>
+
+        <div className="flex flex-wrap gap-2 mt-3">
+          {NEWS_CATEGORIES.map((cat) => (
+            <button
+              key={cat}
+              onClick={() => {
+                setNewsCategory(cat);
+                setActiveSlide(0);
+                if (
+                  (cat === 'Science' || cat === 'Historical' || cat === 'Kids' || cat === 'Devotional') &&
+                  newsLang === 'te'
+                ) {
+                  setNewsLang('en');
+                }
+              }}
+              className={`min-h-[36px] px-3 py-1 rounded-full text-xs font-extrabold transition ${
+                newsCategory === cat
+                  ? 'bg-[#22C55E] text-[#052e16]'
+                  : 'bg-[#0c291b]/80 text-[#cbead5] border border-[#3f7e52] hover:bg-[#143f29]'
+              }`}
+            >
+              {cat}
+            </button>
+          ))}
+        </div>
       </WavePanel>
 
       {isFetching && items.length === 0 ? (
-        <JumpingLogoLoader label="Fetching Telugu & India RSS News..." />
+        <JumpingLogoLoader label="Fetching Telugu, Hindi & India RSS News..." />
+      ) : items.length === 0 ? (
+        <div className="rounded-3xl fp-glass-green p-8 text-center space-y-3">
+          <p className="text-sm font-extrabold text-white">
+            No headlines match “{newsCategory}” in this language feed yet.
+          </p>
+          <div className="flex flex-wrap justify-center gap-2">
+            <button
+              onClick={() => {
+                setNewsCategory('All');
+                setActiveSlide(0);
+              }}
+              className="min-h-[44px] px-4 rounded-xl bg-[#22C55E] text-[#052e16] text-xs font-extrabold"
+            >
+              Show All Headlines
+            </button>
+            {newsLang !== 'en' && (
+              <button
+                onClick={() => {
+                  setNewsLang('en');
+                  setActiveSlide(0);
+                }}
+                className="min-h-[44px] px-4 rounded-xl bg-[#0c291b] border border-[#3f7e52] text-[#cbead5] text-xs font-extrabold"
+              >
+                Try English Topic Feeds
+              </button>
+            )}
+          </div>
+        </div>
       ) : (
         <div className="h-[calc(100dvh-250px)] min-h-[440px] rounded-3xl overflow-hidden fp-glass-green">
           <Swiper

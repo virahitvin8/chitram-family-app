@@ -1,12 +1,16 @@
 export type TvCategory =
   | 'All'
   | 'Telugu'
+  | 'English'
+  | 'Hindi'
+  | 'Indian'
+  | 'Science'
+  | 'Historical'
   | 'Kids'
+  | 'Devotional'
   | 'News'
   | 'Movies'
-  | 'Science'
   | 'Music'
-  | 'Devotional'
   | 'General';
 
 export interface IptvChannel {

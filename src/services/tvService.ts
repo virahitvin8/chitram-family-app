@@ -10,6 +10,27 @@ export const DEFAULT_IPTV_SOURCES: IptvSource[] = [
     enabled: true,
   },
   {
+    id: 'hindi-iptv-org',
+    name: 'Hindi Live TV (iptv-org)',
+    url: 'https://iptv-org.github.io/iptv/languages/hin.m3u',
+    language: 'Hindi',
+    enabled: true,
+  },
+  {
+    id: 'indian-iptv-org',
+    name: 'Indian Channels (iptv-org India)',
+    url: 'https://iptv-org.github.io/iptv/countries/in.m3u',
+    language: 'Indian',
+    enabled: true,
+  },
+  {
+    id: 'english-iptv-org',
+    name: 'English Live TV (iptv-org)',
+    url: 'https://iptv-org.github.io/iptv/languages/eng.m3u',
+    language: 'English',
+    enabled: true,
+  },
+  {
     id: 'free-tv-global',
     name: 'Family-Safe Global HD (Free-TV)',
     url: 'https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8',
@@ -18,11 +39,11 @@ export const DEFAULT_IPTV_SOURCES: IptvSource[] = [
   },
 ];
 
-// Reliable fallback channels if offline or remote M3U fetch is blocked
+// Reliable fallback channels tagged across categories when remote M3U sources fail or filter
 export const FALLBACK_CHANNELS: IptvChannel[] = [
   {
     id: 'fallback-nasa',
-    name: 'NASA TV Public',
+    name: 'NASA TV Science Public',
     url: 'https://ntv1.akamaized.net/hls/live/2014075/NASA-NTV1-HLS/master.m3u8',
     logo: 'https://upload.wikimedia.org/wikipedia/commons/e/e5/NASA_logo.svg',
     group: 'Science',
@@ -41,7 +62,7 @@ export const FALLBACK_CHANNELS: IptvChannel[] = [
   },
   {
     id: 'fallback-tears',
-    name: 'Family Cinema Test Stream',
+    name: 'Family Sci-Fi Cinema Test Stream',
     url: 'https://demo.unified-streaming.com/k8s/features/stable/video/tears-of-steel/tears-of-steel.ism/.m3u8',
     group: 'Movies',
     category: 'Movies',
@@ -50,9 +71,9 @@ export const FALLBACK_CHANNELS: IptvChannel[] = [
   },
 ];
 
-const TV_CACHE_KEY = 'fp_iptv_channels_cache_v1';
+const TV_CACHE_KEY = 'fp_iptv_channels_cache_v2';
 const CUSTOM_SOURCES_KEY = 'fp_custom_iptv_sources';
-const CACHE_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
+const CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 
 interface CachedTvPayload {
   updatedAt: number;
@@ -88,7 +109,9 @@ export async function loadIptvChannels(forceRefresh = false): Promise<IptvChanne
   const sources = [...DEFAULT_IPTV_SOURCES, ...getCustomIptvSources()].filter((s) => s.enabled);
   const results = await Promise.allSettled(
     sources.map(async (src) => {
-      const res = await fetch(src.url);
+      const res = await fetch(src.url, {
+        signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(7000) : undefined,
+      });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const text = await res.text();
       return parseM3uPlaylist(text, src.language || 'Global');
@@ -108,13 +131,19 @@ export async function loadIptvChannels(forceRefresh = false): Promise<IptvChanne
     }
   }
 
-  const finalChannels = merged.length > 0 ? merged : FALLBACK_CHANNELS;
-  try {
-    localStorage.setItem(
-      TV_CACHE_KEY,
-      JSON.stringify({ updatedAt: Date.now(), channels: finalChannels.slice(0, 600) })
-    );
-  } catch {}
+  for (const fb of FALLBACK_CHANNELS) {
+    if (!seenUrls.has(fb.url)) {
+      seenUrls.add(fb.url);
+      merged.push(fb);
+    }
+  }
 
-  return finalChannels;
+  if (merged.length > 0) {
+    try {
+      const payload: CachedTvPayload = { updatedAt: Date.now(), channels: merged.slice(0, 1200) };
+      localStorage.setItem(TV_CACHE_KEY, JSON.stringify(payload));
+    } catch {}
+  }
+
+  return merged;
 }

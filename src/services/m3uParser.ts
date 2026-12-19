@@ -23,17 +23,99 @@ const KIDS_ALLOWED_GROUPS = [
   'children',
   'education',
   'science',
+  'historical',
+  'history',
   'documentary',
   'family',
 ];
 
-function inferCategory(group: string, name: string): TvCategory {
+export function inferTvCategory(group: string, name: string, language = 'Global'): TvCategory {
   const g = `${group} ${name}`.toLowerCase();
-  if (g.includes('telugu') || g.includes('etv') || g.includes('maa') || g.includes('gemini') || g.includes('tv9') || g.includes('ntv') || g.includes('abn') || g.includes('sakshi') || g.includes('tnews')) {
+  const lang = language.toLowerCase();
+
+  if (
+    g.includes('devotional') ||
+    g.includes('bhakti') ||
+    g.includes('svbc') ||
+    g.includes('spiritual') ||
+    g.includes('sanskar') ||
+    g.includes('aastha') ||
+    g.includes('satsang') ||
+    g.includes('temple')
+  ) {
+    return 'Devotional';
+  }
+  if (
+    g.includes('kid') ||
+    g.includes('cartoon') ||
+    g.includes('nick') ||
+    g.includes('pogo') ||
+    g.includes('disney') ||
+    g.includes('chutti') ||
+    g.includes('kushi') ||
+    g.includes('hungama') ||
+    g.includes('rhymes')
+  ) {
+    return 'Kids';
+  }
+  if (
+    g.includes('history') ||
+    g.includes('historical') ||
+    g.includes('heritage') ||
+    g.includes('epic tv') ||
+    g.includes('archival') ||
+    g.includes('museum')
+  ) {
+    return 'Historical';
+  }
+  if (
+    g.includes('science') ||
+    g.includes('nasa') ||
+    g.includes('discovery') ||
+    g.includes('nat geo') ||
+    g.includes('national geographic') ||
+    g.includes('edu') ||
+    g.includes('gyan') ||
+    g.includes('isro') ||
+    g.includes('documentary')
+  ) {
+    return 'Science';
+  }
+  if (
+    g.includes('telugu') ||
+    g.includes('etv') ||
+    g.includes('maa') ||
+    g.includes('gemini') ||
+    g.includes('tv9 telugu') ||
+    g.includes('ntv') ||
+    g.includes('abn') ||
+    g.includes('sakshi') ||
+    g.includes('tnews') ||
+    g.includes('v6') ||
+    lang.includes('telugu')
+  ) {
     return 'Telugu';
   }
-  if (g.includes('kid') || g.includes('cartoon') || g.includes('nick') || g.includes('pogo') || g.includes('disney') || g.includes('chutti') || g.includes('kushi')) {
-    return 'Kids';
+  if (
+    g.includes('hindi') ||
+    g.includes('aaj tak') ||
+    g.includes('abp news') ||
+    g.includes('zee news') ||
+    g.includes('dd national') ||
+    g.includes('bharat') ||
+    lang.includes('hindi')
+  ) {
+    return 'Hindi';
+  }
+  if (
+    g.includes('dd india') ||
+    g.includes('dd news') ||
+    g.includes('doordarshan') ||
+    g.includes('sansad') ||
+    g.includes('india') ||
+    lang.includes('indian')
+  ) {
+    return 'Indian';
   }
   if (g.includes('news') || g.includes('cnn') || g.includes('bbc') || g.includes('al jazeera')) {
     return 'News';
@@ -41,14 +123,11 @@ function inferCategory(group: string, name: string): TvCategory {
   if (g.includes('movie') || g.includes('cinema') || g.includes('film')) {
     return 'Movies';
   }
-  if (g.includes('science') || g.includes('nasa') || g.includes('discovery') || g.includes('nat geo') || g.includes('edu')) {
-    return 'Science';
-  }
   if (g.includes('music') || g.includes('mtv') || g.includes('vh1')) {
     return 'Music';
   }
-  if (g.includes('devotional') || g.includes('bhakti') || g.includes('svbc') || g.includes('spiritual')) {
-    return 'Devotional';
+  if (lang.includes('english') || g.includes('english') || g.includes('pbs') || g.includes('dw ')) {
+    return 'English';
   }
   return 'General';
 }
@@ -59,7 +138,7 @@ function isNsfwEntry(text: string): boolean {
 }
 
 function isKidSafeEntry(group: string, name: string, category: TvCategory): boolean {
-  if (category === 'Kids' || category === 'Science') return true;
+  if (category === 'Kids' || category === 'Science' || category === 'Historical') return true;
   const combined = `${group} ${name}`.toLowerCase();
   return KIDS_ALLOWED_GROUPS.some((kw) => combined.includes(kw));
 }
@@ -93,7 +172,8 @@ export function parseM3uPlaylist(rawText: string, defaultLanguage = 'Global'): I
       };
     } else if (!line.startsWith('#') && pendingMeta) {
       if (isSafeHttpUrl(line) && !isNsfwEntry(`${pendingMeta.group} ${pendingMeta.name} ${line}`)) {
-        const category = inferCategory(pendingMeta.group, pendingMeta.name);
+        const effectiveLang = pendingMeta.language || defaultLanguage;
+        const category = inferTvCategory(pendingMeta.group, pendingMeta.name, effectiveLang);
         const kidSafe = isKidSafeEntry(pendingMeta.group, pendingMeta.name, category);
         channels.push({
           id: `tv_${channels.length}_${pendingMeta.name.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 14)}`,
@@ -102,7 +182,7 @@ export function parseM3uPlaylist(rawText: string, defaultLanguage = 'Global'): I
           logo: pendingMeta.logo && isSafeHttpUrl(pendingMeta.logo) ? pendingMeta.logo : undefined,
           group: pendingMeta.group,
           category,
-          language: pendingMeta.language,
+          language: effectiveLang,
           kidSafe,
         });
       }
@@ -119,8 +199,36 @@ export function filterChannelsForBracket(channels: IptvChannel[], bracket: AgeBr
   }
   if (bracket === 'explorer') {
     return channels.filter(
-      (c) => c.kidSafe || c.category === 'Kids' || c.category === 'Science' || c.category === 'Telugu'
+      (c) =>
+        c.kidSafe ||
+        c.category === 'Kids' ||
+        c.category === 'Science' ||
+        c.category === 'Historical' ||
+        c.category === 'Telugu' ||
+        c.category === 'Hindi' ||
+        c.category === 'English' ||
+        c.category === 'Indian' ||
+        c.category === 'Devotional'
     );
   }
   return channels;
+}
+
+export function matchesTvCategory(channel: IptvChannel, selected: TvCategory): boolean {
+  if (selected === 'All') return true;
+  if (channel.category === selected) return true;
+  const lang = (channel.language || '').toLowerCase();
+  if (selected === 'Telugu' || selected === 'Hindi' || selected === 'English') {
+    return lang.includes(selected.toLowerCase());
+  }
+  if (selected === 'Indian') {
+    return (
+      lang.includes('indian') ||
+      lang.includes('hindi') ||
+      lang.includes('telugu') ||
+      channel.category === 'Telugu' ||
+      channel.category === 'Hindi'
+    );
+  }
+  return false;
 }

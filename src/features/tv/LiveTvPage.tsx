@@ -5,9 +5,16 @@ import { Virtual } from 'swiper/modules';
 import type { Swiper as SwiperInstance } from 'swiper';
 import Hls from 'hls.js';
 import 'swiper/css';
-import { Tv, Volume2, VolumeX, LayoutGrid, X, Share2, SkipForward, RefreshCw, Maximize2, Minimize2 } from 'lucide-react';
+import { Tv, Volume2, VolumeX, LayoutGrid, X, Share2, SkipForward, RefreshCw, Maximize2, Minimize2, Gauge } from 'lucide-react';
 import { loadIptvChannels } from '../../services/tvService';
-import { filterChannelsForBracket } from '../../services/m3uParser';
+import { filterChannelsForBracket, matchesTvCategory } from '../../services/m3uParser';
+import {
+  buildResilientHlsConfig,
+  getSavedNetworkProfile,
+  recoverAudioVideoSync,
+  saveNetworkProfile,
+  type NetworkPlaybackProfile,
+} from '../../services/adaptiveMediaConfig';
 import { useProfileStore } from '../../store/useProfileStore';
 import { useAppStore } from '../../store/useAppStore';
 import type { IptvChannel, TvCategory } from '../../types/tv';
@@ -16,29 +23,44 @@ import JumpingLogoLoader from '../../components/layout/JumpingLogoLoader';
 const CATEGORIES: TvCategory[] = [
   'All',
   'Telugu',
+  'English',
+  'Hindi',
+  'Indian',
+  'Science',
+  'Historical',
   'Kids',
+  'Devotional',
   'News',
   'Movies',
-  'Science',
   'Music',
-  'Devotional',
 ];
 
 function ActiveChannelVideo({
   channel,
   isActive,
   muted,
+  networkProfile,
+  syncNonce,
   onSkipNext,
 }: {
   channel: IptvChannel;
   isActive: boolean;
   muted: boolean;
+  networkProfile: NetworkPlaybackProfile;
+  syncNonce: number;
   onSkipNext: () => void;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const [stalled, setStalled] = useState(false);
   const [buffering, setBuffering] = useState(true);
   const [retryTick, setRetryTick] = useState(0);
+  const [netLabel, setNetLabel] = useState('');
+
+  useEffect(() => {
+    if (videoRef.current && syncNonce > 0) {
+      recoverAudioVideoSync(videoRef.current);
+    }
+  }, [syncNonce]);
 
   useEffect(() => {
     const video = videoRef.current;
@@ -48,13 +70,15 @@ function ActiveChannelVideo({
     setBuffering(true);
     let hls: Hls | null = null;
     let alive = true;
+    const { hlsConfig, stallTimeoutMs, diagnostics } = buildResilientHlsConfig(networkProfile);
+    setNetLabel(diagnostics.constrainedMode ? 'Slow-Net Saver (Sync Lock)' : 'Adaptive Smooth');
 
     const timer = window.setTimeout(() => {
       if (alive && video.readyState < 2) {
         setStalled(true);
         setBuffering(false);
       }
-    }, 5500);
+    }, stallTimeoutMs);
 
     const onPlaying = () => {
       if (!alive) return;
@@ -63,22 +87,34 @@ function ActiveChannelVideo({
       window.clearTimeout(timer);
     };
 
+    const onWaiting = () => {
+      if (!alive) return;
+      setBuffering(true);
+      // Automatically nudge tiny A/V gap if stream freezes mid-playback on high-latency link
+      window.setTimeout(() => {
+        if (alive && videoRef.current && videoRef.current.readyState < 3 && !videoRef.current.paused) {
+          recoverAudioVideoSync(videoRef.current);
+        }
+      }, 2200);
+    };
+
     video.addEventListener('playing', onPlaying);
+    video.addEventListener('waiting', onWaiting);
 
     if (Hls.isSupported() && channel.url.includes('.m3u8')) {
-      hls = new Hls({
-        enableWorker: true,
-        startLevel: -1,
-        maxBufferLength: 12,
-        lowLatencyMode: false,
-      });
+      hls = new Hls(hlsConfig);
       hls.loadSource(channel.url);
       hls.attachMedia(video);
       hls.on(Hls.Events.MANIFEST_PARSED, () => {
         video.play().catch(() => {});
       });
       hls.on(Hls.Events.ERROR, (_evt, data) => {
-        if (data.fatal && alive) {
+        if (!alive || !data.fatal) return;
+        if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+          hls?.startLoad();
+        } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+          hls?.recoverMediaError();
+        } else {
           setStalled(true);
           setBuffering(false);
         }
@@ -92,6 +128,7 @@ function ActiveChannelVideo({
       alive = false;
       window.clearTimeout(timer);
       video.removeEventListener('playing', onPlaying);
+      video.removeEventListener('waiting', onWaiting);
       if (hls) {
         hls.destroy();
         hls = null;
@@ -99,7 +136,7 @@ function ActiveChannelVideo({
       video.removeAttribute('src');
       video.load();
     };
-  }, [channel.url, isActive, retryTick]);
+  }, [channel.url, isActive, retryTick, networkProfile]);
 
   useEffect(() => {
     if (videoRef.current) {
@@ -134,7 +171,7 @@ function ActiveChannelVideo({
             </div>
           )}
           <p className="text-xl font-extrabold text-[#F4F4F6]">{channel.name}</p>
-          <p className="text-xs text-[#A1A1AA] mt-1">{channel.category} • Loading stream...</p>
+          <p className="text-xs text-[#86efac] mt-1">{channel.category} • {netLabel || 'Loading stream...'}</p>
         </div>
       )}
 
@@ -180,6 +217,8 @@ export default function LiveTvPage() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [fullScreen, setFullScreen] = useState(false);
   const [category, setCategory] = useState<TvCategory>('Telugu');
+  const [networkProfile, setNetworkProfile] = useState<NetworkPlaybackProfile>(getSavedNetworkProfile);
+  const [syncNonce, setSyncNonce] = useState(0);
   const swiperRef = useRef<SwiperInstance | null>(null);
 
   const { data: allChannels = [], isLoading } = useQuery({
@@ -197,10 +236,7 @@ export default function LiveTvPage() {
     }
   }, [safeChannels.length, category, hasTeluguChannels]);
 
-  const filteredChannels =
-    category === 'All'
-      ? safeChannels
-      : safeChannels.filter((c) => c.category === category);
+  const filteredChannels = safeChannels.filter((c) => matchesTvCategory(c, category));
 
   useEffect(() => {
     setActiveIndex(0);
@@ -288,6 +324,8 @@ export default function LiveTvPage() {
               channel={ch}
               isActive={idx === activeIndex}
               muted={muted}
+              networkProfile={networkProfile}
+              syncNonce={syncNonce}
               onSkipNext={() => swiperRef.current?.slideNext()}
             />
           </SwiperSlide>
@@ -306,8 +344,31 @@ export default function LiveTvPage() {
         </div>
       )}
 
-      {/* Bottom Controls: Mute, Share, and Giant 56x56 Channels Grid Button */}
-      <div className="absolute bottom-5 right-5 z-20 flex items-center gap-3">
+      {/* Bottom Controls: Network Tier, Re-Sync A/V, Share, Fullscreen, Mute & Channels */}
+      <div className="absolute bottom-5 right-5 z-20 flex flex-wrap items-center justify-end gap-2 sm:gap-3">
+        <button
+          onClick={() => {
+            const next: NetworkPlaybackProfile =
+              networkProfile === 'auto' ? 'low_data' : networkProfile === 'low_data' ? 'hd' : 'auto';
+            saveNetworkProfile(next);
+            setNetworkProfile(next);
+          }}
+          className="h-14 px-3 rounded-2xl bg-[#0c291b]/90 backdrop-blur-md border border-[#4ade80]/50 text-[#86efac] text-xs font-extrabold flex items-center gap-1.5 shadow-lg"
+          title="Switch network bandwidth buffer profile"
+        >
+          <Gauge className="w-4 h-4 text-[#4ade80]" />
+          {networkProfile === 'low_data' ? 'Saver' : networkProfile === 'hd' ? 'HD' : 'Auto Net'}
+        </button>
+
+        <button
+          onClick={() => setSyncNonce((n) => n + 1)}
+          className="h-14 px-3 rounded-2xl bg-[#0c291b]/90 backdrop-blur-md border border-[#4ade80]/50 text-[#fbbf24] text-xs font-extrabold flex items-center gap-1.5 shadow-lg"
+          title="Re-sync delayed audio/video frames"
+        >
+          <RefreshCw className="w-4 h-4" />
+          <span className="hidden sm:inline">Re-sync A/V</span>
+        </button>
+
         {currentChannel && (
           <button
             onClick={() =>

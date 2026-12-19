@@ -9,7 +9,12 @@ import {
   MemoryMathPanel,
   TicTacToePanel,
 } from './games/ArcadeGames';
-import { STORIES_CATALOG, type StoryEntry } from '../../data/storiesCatalog';
+import {
+  STORIES_CATALOG,
+  STORY_CATEGORY_SECTIONS,
+  type StoryCategory,
+  type StoryEntry,
+} from '../../data/storiesCatalog';
 import { FAMILY_QUOTES } from '../../data/quotes';
 import WavePanel from '../../components/layout/WavePanel';
 
@@ -18,14 +23,16 @@ type HubSection = 'chess' | 'jigsaw' | 'board' | 'arcade' | 'stories' | 'facts';
 export default function FunHubPage() {
   const [section, setSection] = useState<HubSection>('chess');
   const [arcadeChoice, setArcadeChoice] = useState<'ttt' | 'bubble' | 'fruit' | 'memory'>('ttt');
+  const [storyFilter, setStoryFilter] = useState<'All' | StoryCategory>('All');
   const [readingStory, setReadingStory] = useState<StoryEntry | null>(null);
 
   const speakStory = (story: StoryEntry) => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) return;
     window.speechSynthesis.cancel();
     const utter = new SpeechSynthesisUtterance(
-      `${story.title}. ${story.content.join(' ')} Moral: ${story.moral}`
+      `${story.title}. ${story.content.join(' ')} ${story.language === 'te' ? 'నీతి' : story.language === 'hi' ? 'सीख' : 'Moral'}: ${story.moral}`
     );
+    utter.lang = story.language === 'te' ? 'te-IN' : story.language === 'hi' ? 'hi-IN' : 'en-IN';
     window.speechSynthesis.speak(utter);
   };
 
@@ -108,8 +115,33 @@ export default function FunHubPage() {
         )}
 
         {section === 'stories' && (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {STORIES_CATALOG.map((st) => (
+          <div className="space-y-4">
+            <div className="flex flex-wrap gap-2">
+              {STORY_CATEGORY_SECTIONS.map((cat) => {
+                const count =
+                  cat === 'All'
+                    ? STORIES_CATALOG.length
+                    : STORIES_CATALOG.filter((s) => s.category === cat).length;
+                if (cat !== 'All' && count === 0) return null;
+                return (
+                  <button
+                    key={cat}
+                    onClick={() => setStoryFilter(cat)}
+                    className={`min-h-[40px] px-3.5 py-1.5 rounded-full text-xs font-extrabold transition ${
+                      storyFilter === cat
+                        ? 'bg-[#22C55E] text-[#052e16] shadow-sm'
+                        : 'bg-[#0c291b] text-[#cbead5] border border-[#3f7e52] hover:bg-[#143f29]'
+                    }`}
+                  >
+                    {cat} ({count})
+                  </button>
+                );
+              })}
+            </div>
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              {STORIES_CATALOG.filter(
+                (st) => storyFilter === 'All' || st.category === storyFilter
+              ).map((st) => (
               <div
                 key={st.id}
                 className="rounded-2xl bg-[#0c291b] border border-[#3f7e52] p-4 flex flex-col justify-between gap-3"
@@ -129,6 +161,7 @@ export default function FunHubPage() {
                 </button>
               </div>
             ))}
+            </div>
           </div>
         )}
 

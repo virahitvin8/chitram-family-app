@@ -1,4 +1,32 @@
-export type StoryCategory = 'Ramayanam' | 'Mahabharatam' | 'Bhagavad Gita' | 'Moral Stories';
+export type StoryCategory =
+  | 'Telugu'
+  | 'English'
+  | 'Hindi'
+  | 'Indian'
+  | 'Science'
+  | 'Historical'
+  | 'Kids'
+  | 'Devotional'
+  | 'Ramayanam'
+  | 'Mahabharatam'
+  | 'Bhagavad Gita'
+  | 'Moral Stories';
+
+export const STORY_CATEGORY_SECTIONS: Array<'All' | StoryCategory> = [
+  'All',
+  'Telugu',
+  'English',
+  'Hindi',
+  'Indian',
+  'Science',
+  'Historical',
+  'Kids',
+  'Devotional',
+  'Ramayanam',
+  'Mahabharatam',
+  'Bhagavad Gita',
+  'Moral Stories',
+];
 
 export interface StoryEntry {
   id: string;
@@ -7,11 +35,183 @@ export interface StoryEntry {
   subtitle: string;
   readingTime: string;
   sloka?: string;
+  language?: 'en' | 'te' | 'hi';
   content: string[];
   moral: string;
 }
 
 export const STORIES_CATALOG: StoryEntry[] = [
+  {
+    id: 'telugu-potana-prahlada',
+    category: 'Telugu',
+    language: 'te',
+    title: 'భక్త ప్రహ్లాదుడు & పోతన భాగవతం',
+    subtitle: 'తెలుగు క్లాసిక్ పద్యాల సరళ కథ',
+    readingTime: '3 min read',
+    sloka: 'ఇందు గల డందు లేడని సందేహము వలదు చక్రి సర్వోపగతుండు…',
+    content: [
+      'బమ్మెర పోతన రచించిన ఆంధ్ర మహాభాగవతంలో ప్రహ్లాద చరిత్ర అత్యంత ప్రసిద్ధమైనది. ఎక్కడ వెతికినా భగవంతుడు ఉన్నాడనే నమ్మకం, భయం లేని సత్యనిష్ఠ ఇందులో కనిపిస్తాయి.',
+      'హిరణ్యకశిపుడు "నీ దేవుడు ఈ స్తంభంలో ఉన్నాడా?" అని అడిగినప్పుడు, ప్రహ్లాదుడు వినయంతో "అణువు అణువునా ఆయన వ్యాపించి ఉన్నాడు తండ్రీ" అని సమాధానం చెబుతాడు.',
+      'కుటుంబంలోని పెద్దలు, పిల్లలు కలిసి చదువుకుంటే భయంలేని మనసు, సత్యం పట్ల నిలబడే ధైర్యం అలవడతాయి.',
+    ],
+    moral: 'సత్యం మరియు దయ ఎక్కడుంటే అక్కడే నిజమైన శక్తి ఉంటుంది.',
+  },
+  {
+    id: 'hindi-panchatantra-unity',
+    category: 'Hindi',
+    language: 'hi',
+    title: 'कबूतरों की एकता (पंचतंत्र)',
+    subtitle: 'सरल हिन्दी कथा — साथ मिलकर हर संकट से जीत',
+    readingTime: '3 min read',
+    sloka: 'संघे शक्ति कलौ युगे — संगठन में ही शक्ति है।',
+    content: [
+      'एक घने बरगद के पेड़ पर चित्रग्रीव नाम का समझदार कबूतर अपने झुंड के साथ रहता था। एक दिन एक शिकारी ने धरती पर दाने बिखेरकर जाल बिछा दिया।',
+      'जाल में फँसने पर कबूतर घबरा गए, लेकिन चित्रग्रीव ने कहा: "एक साथ पंख फड़फड़ाकर पूरा जाल लेकर उड़ चलो।" सभी ने एक समय पर ज़ोर लगाया और जाल समेत आकाश में उड़ गए।',
+      'वे अपने मित्र चूहे हिरण्यक के पास पहुँचे, जिसने अपने तेज़ दाँतों से जाल काटकर सबको आज़ाद कर दिया। आपसी तालमेल से असंभव संकट भी टल जाता है।',
+    ],
+    moral: 'परिवार और मित्रों की एकता किसी भी बड़ी मुसीबत को हरा सकती है।',
+  },
+  {
+    id: 'english-banyan-roots',
+    category: 'English',
+    language: 'en',
+    title: 'The Banyan Grove & Living Signals',
+    subtitle: 'Family resilience parable for blackouts and quiet nights',
+    readingTime: '3 min read',
+    content: [
+      'A centuries-old banyan tree stood above three villages along the Godavari plains. When summer gales snapped telegraph wires, messengers still met beneath its prop roots because each aerial root anchored a separate patch of earth.',
+      'A young radio apprentice noticed that the village elders never depended on a single tall tower: they passed lanterns, chalk slates, and short-wave calls from porch to porch.',
+      'Just like prop roots feeding one canopy, keeping offline notes, family checkpoints, and calm voices ready turns every member into a living relay when networks go dark.',
+    ],
+    moral: 'Decentralized habits keep a family connected even when central lines go silent.',
+  },
+  {
+    id: 'indian-takshashila-nalanda',
+    category: 'Indian',
+    language: 'en',
+    title: 'Nalanda & Takshashila: India’s Open Libraries',
+    subtitle: 'How ancient Indian scholarship preserved astronomy, medicine & debate',
+    readingTime: '4 min read',
+    content: [
+      'Long before modern universities, centers like Takshashila and Nalanda welcomed students from across Asia to study logic, linguistics, Ayurveda, metallurgy, and planetary arithmetic.',
+      'Scholars like Panini, Charaka, Aryabhata, and Bhaskaracharya wrote compact sutras designed for effortless memorization alongside commentary.',
+      'Crucially, debates were won by evidence and reasoning—teaching families across generations to question curiously and share knowledge freely.',
+    ],
+    moral: 'Curiosity, disciplined observation, and open sharing sustain wisdom across centuries.',
+  },
+  {
+    id: 'science-isro-chandrayaan',
+    category: 'Science',
+    language: 'en',
+    title: 'ISRO Vikram Sarabhai to Chandrayaan-3',
+    subtitle: 'How frugal Indian rocket engineering reached the lunar south pole',
+    readingTime: '4 min read',
+    content: [
+      'In 1963 at Thumba near Thiruvananthapuram, early rocket stages were transported by bicycle to an equatorial launch pad because India sits right under the Earth’s geomagnetic equator.',
+      'Dr. Vikram Sarabhai and Prof. Satish Dhawan prioritized practical satellites for weather warnings, village education TV, and remote sensing before deep-space exploration.',
+      'Six decades later, Chandrayaan-3’s Vikram lander executed precision autonomous hazard-avoidance near the Moon’s south pole—proving incremental testing beats brute budget.',
+    ],
+    moral: 'Frugal iteration, clear math, and calm recovery after failure put India on the Moon.',
+  },
+  {
+    id: 'science-raman-effect',
+    category: 'Science',
+    language: 'en',
+    title: 'Why the Sea Is Blue: C.V. Raman’s Discovery',
+    subtitle: 'Simple curiosity aboard a Mediterranean ship won the 1930 Nobel Prize',
+    readingTime: '3 min read',
+    content: [
+      'Sailing home from Europe in 1921, Sir C.V. Raman looked at the deep sapphire ocean and doubted Lord Rayleigh’s explanation that seawater merely reflected the sky.',
+      'Using simple prisms and sunlight experiments back at IACS Kolkata—costing barely a few hundred rupees—Raman proved in 1928 that light scatters and shifts wavelength when interacting with vibrating molecules.',
+      'Today, Raman spectroscopy powers clean medicine verification, planetary rovers, and materials science around the globe.',
+    ],
+    moral: 'Observing everyday nature closely can uncover universal laws of physics.',
+  },
+  {
+    id: 'historical-kakatiya-ramappa',
+    category: 'Historical',
+    language: 'en',
+    title: 'Kakatiya Tanks, Rudrama Devi & Floating Bricks',
+    subtitle: 'Telugu engineering heritage from Warangal & Ramappa Temple (1213 CE)',
+    readingTime: '4 min read',
+    content: [
+      'The Kakatiya dynasty built interconnected chain-tanks (Golusu Kattu Cheruvulu) across Telangana so overflow from hill tanks naturally replenished downstream village reservoirs during monsoon peaks.',
+      'Rani Rudrama Devi defended the kingdom with diplomatic alliances and civic waterworks while Italian traveler Marco Polo praised Kakatiya governance and diamond trade.',
+      'At Ramappa Temple, artisans fired porous clay bricks light enough to float on water and carved sandbox foundations designed to absorb seismic tremors for over eight centuries.',
+    ],
+    moral: 'Clever civil engineering respects water cycles, local materials, and future generations.',
+  },
+  {
+    id: 'historical-chola-maritime',
+    category: 'Historical',
+    language: 'en',
+    title: 'Rajendra Chola’s Kalanai & Coromandel Voyages',
+    subtitle: 'Ancient river barrages and monsoon-wind navigation across the Indian Ocean',
+    readingTime: '4 min read',
+    content: [
+      'Karikala Chola’s Grand Anicut (Kallanai) on the Kaveri used interlocking unhewn stones sunk into shifting riverbeds, distributing irrigation safely for nearly two millennia.',
+      'Later, Chola navigators mapped seasonal monsoon winds across the Bay of Bengal, connecting Nagapattinam ports with Sri Vijaya, Cambodia, and Song-era trade ports.',
+      'Brass sun-compasses, star-altitude knots (kamal boards), and oral tide almanacs guided open-water crossings without electronics.',
+    ],
+    moral: 'Reading wind, water, and star geometry connected India’s coasts peacefully.',
+  },
+  {
+    id: 'kids-tenali-brinjal',
+    category: 'Kids',
+    language: 'en',
+    title: 'Tenali Ramakrishna’s Starry Counting Trick',
+    subtitle: 'Laughter, wit, and lateral thinking at Vijayanagara Court',
+    readingTime: '3 min read',
+    content: [
+      'When a boasting visitor challenged Emperor Krishnadevaraya’s court to count all the stars in the night sky and every blade of grass in Hampi by dawn, the ministers fell silent.',
+      'Tenali Ramakrishna walked in carrying a fluffy black sheep with a brass bell around its neck. "Your Majesty, there are as many stars in heaven as hairs on this sheep!" he declared cheerfully.',
+      '"Whenever you doubt my count, have our guest verify it strand by strand right here beside our count of rice grains!" The court burst into applause at turning an unfair riddle back with humor.',
+    ],
+    moral: 'Quick wit and cheerful calm can untangle impossible questions.',
+  },
+  {
+    id: 'devotional-annamacharya-tyagaraja',
+    category: 'Devotional',
+    language: 'te',
+    title: 'అన్నమయ్య & త్యాగరాజ నాద భక్తి',
+    subtitle: 'తెలుగు సంకీర్తన, తంబురా శ్రుతి & కుటుంబ సామూహిక గానం',
+    readingTime: '3 min read',
+    sloka: 'బ్రహ్మమొక్కటే పరబ్రహ్మమొక్కటే… నిందాస్తుతులు లేని నీతియొక్కటే!',
+    content: [
+      'పదకవితా పితామహుడు తాళ్లపాక అన్నమాచార్యులు 32,000కు పైగా సంకీర్తనలను రాగిరేకులపై భద్రపరిచారు. "అందరిలోనూ ఒకే దైవత్వం ఉంది" అనే సమానత్వ భావన ప్రతి కీర్తనలో వినిపిస్తుంది.',
+      'సద్గురు త్యాగరాజ స్వామి కావేరీ తీరంలో పంచరత్న కృతులతో సంగీత భక్తిని ఆవిష్కరించారు. సాయంత్రం ఇంట్లో అందరూ కలిసి ఒక్క పద్యం లేదా కీర్తన పాడుకుంటే మనసుకు ప్రశాంతత లభిస్తుంది.',
+    ],
+    moral: 'మంచి మాట, సమానత్వం మరియు సంగీతం కుటుంబాన్ని ప్రేమతో కలుపుతాయి.',
+  },
+  {
+    id: 'devotional-adi-shankara-unity',
+    category: 'Devotional',
+    language: 'en',
+    title: 'Adi Shankaracharya & the Four Corners of India',
+    subtitle: 'From Kalady to Sringeri, Puri, Dwarka & Badrinath on foot',
+    readingTime: '4 min read',
+    sloka: 'मनो बुद्ध्यहङ्कार चित्तानि नाहम्… चिदानन्दरूपः शिवोऽहम् शिवोऽहम्॥',
+    content: [
+      'Walking across the Indian subcontinent in the 8th century, young Adi Shankaracharya debated philosophical schools with humility and composed lucid hymns like Bhaja Govindam so ordinary households could grasp timeless ethics.',
+      'He established four spiritual seats at Sringeri (South), Puri (East), Dwarka (West), and Jyotirmath near Badrinath (North)—weaving cultural kinship across languages and mountains.',
+      'Bhaja Govindam reminds families: kindness toward guests, steady learning, and sharing bread bring enduring peace.',
+    ],
+    moral: 'Knowledge blossoms when paired with humility, service, and unity across regions.',
+  },
+  {
+    id: 'moral-satyameva-jayate',
+    category: 'Moral Stories',
+    language: 'en',
+    title: 'Three Filters Before You Speak',
+    subtitle: 'Everyday family communication rule for calm homes',
+    readingTime: '2 min read',
+    content: [
+      'Before sharing urgent news or repeating a rumor in a family chat, pause for three checks: Is it verified true? Is it kindly phrased? Is it genuinely useful right now?',
+      'Passing every message—especially during stressed outages or storms—through Truth, Kindness, and Usefulness stops panic before it spreads.',
+    ],
+    moral: 'Wait three seconds, check the facts, and speak only what helps.',
+  },
+
   {
     id: 'ramayana-bow',
     category: 'Ramayanam',

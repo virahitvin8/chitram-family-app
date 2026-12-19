@@ -1,9 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Hls from 'hls.js';
-import { ExternalLink, Maximize2, Minimize2, PlayCircle, RectangleHorizontal } from 'lucide-react';
+import { ExternalLink, Maximize2, Minimize2, PlayCircle, RectangleHorizontal, Gauge, RefreshCw } from 'lucide-react';
 import type { MediaItem } from '../../types/media';
 import { normalizeMediaLink } from '../../services/linkNormalizer';
 import { saveWatchProgress } from '../../services/vaultService';
+import {
+  buildResilientHlsConfig,
+  getSavedNetworkProfile,
+  recoverAudioVideoSync,
+  saveNetworkProfile,
+  type NetworkPlaybackProfile,
+} from '../../services/adaptiveMediaConfig';
 import {
   isAndroidNative,
   launchNativeMedia3Player,
@@ -52,6 +59,12 @@ export default function UniversalPlayer({
   const [buffering, setBuffering] = useState(false);
   const [sizeMode, setSizeMode] = useState<PlayerSizeMode>('cinema');
   const [nativeResumeMsg, setNativeResumeMsg] = useState('');
+  const [networkProfile, setNetworkProfile] = useState<NetworkPlaybackProfile>(getSavedNetworkProfile);
+  const [netInfoText, setNetInfoText] = useState('');
+  const [syncNotice, setSyncNotice] = useState('');
+  const hlsRef = useRef<Hls | null>(null);
+  const [qualityLevels, setQualityLevels] = useState<{ index: number; height: number }[]>([]);
+  const [selectedLevel, setSelectedLevel] = useState<number>(-1);
 
   const normalized = useMemo(() => {
     try {
@@ -213,7 +226,16 @@ export default function UniversalPlayer({
       }
     };
 
-    const onWaiting = () => alive && setBuffering(true);
+    const onWaiting = () => {
+      if (!alive) return;
+      setBuffering(true);
+      window.setTimeout(() => {
+        if (alive && videoRef.current && videoRef.current.readyState < 3 && !videoRef.current.paused) {
+          const res = recoverAudioVideoSync(videoRef.current);
+          if (res.nudged) setSyncNotice('Auto-adjusted A/V buffer gap on slow connection.');
+        }
+      }, 2200);
+    };
     const onPlaying = () => alive && setBuffering(false);
     const onCanPlay = () => alive && setBuffering(false);
     const onLoadedMetadata = () => {
@@ -277,26 +299,33 @@ export default function UniversalPlayer({
     video.addEventListener('timeupdate', onTime);
     video.addEventListener('error', onVideoError);
 
+    const { hlsConfig, diagnostics } = buildResilientHlsConfig(networkProfile);
+    setNetInfoText(diagnostics.label);
+    setQualityLevels([]);
+    setSelectedLevel(-1);
+
     if (normalized.sourceType === 'hls' && Hls.isSupported()) {
-      hls = new Hls({
-        enableWorker: true,
-        lowLatencyMode: false,
-        maxBufferLength: 20,
-      });
+      hls = new Hls(hlsConfig);
+      hlsRef.current = hls;
       hls.loadSource(normalized.streamUrl);
       hls.attachMedia(video);
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
+      hls.on(Hls.Events.MANIFEST_PARSED, (_e, data) => {
         if (!alive) return;
+        const lvls = (data?.levels || []).map((l: any, idx: number) => ({
+          index: idx,
+          height: Number(l?.height || 0),
+        }));
+        setQualityLevels(lvls);
         applyStartTime();
         if (autoPlay) video.play().catch(() => {});
       });
       hls.on(Hls.Events.ERROR, (_evt, data) => {
         if (!alive || !data.fatal) return;
         if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-          setDiagnostic(buildDiagnostic('manifest', 'HLS manifest or segment request failed (network/CORS/403). Retrying...'));
+          setDiagnostic(buildDiagnostic('manifest', 'Slow/interrupted HLS segment request. Auto-retrying lower bitrate...'));
           hls?.startLoad();
         } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
-          setDiagnostic(buildDiagnostic('decode', 'HLS media decode error; attempting recovery...'));
+          setDiagnostic(buildDiagnostic('decode', 'HLS A/V frame drift; recovering decoder...'));
           hls?.recoverMediaError();
         } else {
           setBuffering(false);
@@ -310,6 +339,7 @@ export default function UniversalPlayer({
 
     return () => {
       alive = false;
+      hlsRef.current = null;
       video.removeEventListener('waiting', onWaiting);
       video.removeEventListener('playing', onPlaying);
       video.removeEventListener('canplay', onCanPlay);
@@ -323,7 +353,7 @@ export default function UniversalPlayer({
       video.removeAttribute('src');
       video.load();
     };
-  }, [item.id, normalized.streamUrl, normalized.sourceType, autoPlay]);
+  }, [item.id, normalized.streamUrl, normalized.sourceType, autoPlay, networkProfile]);
 
   // eslint-disable-next-line react-hooks/rules-of-hooks
   useEffect(() => {
@@ -403,16 +433,73 @@ export default function UniversalPlayer({
           </button>
         </div>
 
-        {isAndroidNative() && (
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
-            onClick={handleOpenMedia3}
-            className="min-h-[44px] px-4 rounded-xl bg-[#F59E0B] text-[#052e16] text-xs font-extrabold flex items-center gap-1.5"
+            onClick={() => {
+              const next: NetworkPlaybackProfile =
+                networkProfile === 'auto' ? 'low_data' : networkProfile === 'low_data' ? 'hd' : 'auto';
+              saveNetworkProfile(next);
+              setNetworkProfile(next);
+            }}
+            className="px-3 py-1.5 rounded-xl bg-[#0c291b] border border-[#3f7e52] text-[#86efac] text-xs font-extrabold flex items-center gap-1"
+            title={netInfoText}
           >
-            <PlayCircle className="w-4 h-4" />
-            Play in Android Media3 (HW)
+            <Gauge className="w-3.5 h-3.5 text-[#4ade80]" />
+            {networkProfile === 'low_data' ? 'Poor-Net Saver' : networkProfile === 'hd' ? 'HD Buffer' : 'Auto Net'}
           </button>
-        )}
+
+          {qualityLevels.length > 1 && (
+            <select
+              value={selectedLevel}
+              onChange={(e) => {
+                const lvl = Number(e.target.value);
+                setSelectedLevel(lvl);
+                if (hlsRef.current) hlsRef.current.nextLevel = lvl;
+              }}
+              className="px-2.5 py-1.5 rounded-xl bg-[#0c291b] border border-[#3f7e52] text-xs font-bold text-white"
+              aria-label="Select stream quality"
+            >
+              <option value={-1}>Quality: Auto</option>
+              {qualityLevels.map((q) => (
+                <option key={q.index} value={q.index}>
+                  {q.height ? `${q.height}p` : `Level ${q.index + 1}`}
+                </option>
+              ))}
+            </select>
+          )}
+
+          <button
+            onClick={() => {
+              if (videoRef.current) {
+                recoverAudioVideoSync(videoRef.current);
+                if (hlsRef.current) hlsRef.current.startLoad();
+                setSyncNotice('Re-synced audio & video buffer frames.');
+              }
+            }}
+            className="px-3 py-1.5 rounded-xl bg-[#0c291b] border border-[#3f7e52] text-[#fbbf24] text-xs font-extrabold flex items-center gap-1"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            Sync A/V
+          </button>
+
+          {isAndroidNative() && (
+            <button
+              onClick={handleOpenMedia3}
+              className="min-h-[44px] px-4 rounded-xl bg-[#F59E0B] text-[#052e16] text-xs font-extrabold flex items-center gap-1.5"
+            >
+              <PlayCircle className="w-4 h-4" />
+              Android Media3 (HW)
+            </button>
+          )}
+        </div>
       </div>
+
+      {netInfoText && (
+        <p className="text-[11px] text-[#86efac]">
+          {netInfoText}
+          {syncNotice ? ` • ${syncNotice}` : ''}
+        </p>
+      )}
 
       <div className={`relative ${containerSizeClass} bg-black rounded-2xl overflow-hidden border border-[#3f7e52]`}>
         <video

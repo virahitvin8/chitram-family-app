@@ -1,7 +1,25 @@
 import { supabase, supabaseUrl } from '../lib/supabase';
 
-export type NewsLanguage = 'te' | 'en';
-export type NewsCategory = 'All' | 'Telugu States' | 'India' | 'World' | 'Cinema' | 'Sports' | 'Tech';
+export type NewsLanguage = 'te' | 'hi' | 'en';
+export type NewsCategory =
+  | 'All'
+  | 'Telugu States'
+  | 'India'
+  | 'Science'
+  | 'Historical'
+  | 'Kids'
+  | 'Devotional'
+  | 'World';
+
+export const NEWS_CATEGORIES: NewsCategory[] = [
+  'All',
+  'Telugu States',
+  'India',
+  'Science',
+  'Historical',
+  'Kids',
+  'Devotional',
+];
 
 export interface ShortNewsItem {
   id: string;
@@ -19,7 +37,13 @@ export const NEWS_PUBLISHERS = [
   { id: 'abp-te', name: 'ABP Desam Telugu', lang: 'te' as NewsLanguage, category: 'Telugu States' as NewsCategory, rssUrl: 'https://telugu.abplive.com/news/feed' },
   { id: 'tv9-te', name: 'TV9 Telugu', lang: 'te' as NewsLanguage, category: 'Telugu States' as NewsCategory, rssUrl: 'https://tv9telugu.com/feed' },
   { id: 'gnews-te', name: 'Google News తెలుగు', lang: 'te' as NewsLanguage, category: 'All' as NewsCategory, rssUrl: 'https://news.google.com/rss?hl=te&gl=IN&ceid=IN:te' },
+  { id: 'gnews-hi', name: 'Google News हिन्दी', lang: 'hi' as NewsLanguage, category: 'India' as NewsCategory, rssUrl: 'https://news.google.com/rss?hl=hi&gl=IN&ceid=IN:hi' },
+  { id: 'gnews-hi-sci', name: 'हिन्दी विज्ञान समाचार', lang: 'hi' as NewsLanguage, category: 'Science' as NewsCategory, rssUrl: 'https://news.google.com/rss/search?q=ISRO+India+science&hl=hi&gl=IN&ceid=IN:hi' },
   { id: 'gnews-en', name: 'Google News India', lang: 'en' as NewsLanguage, category: 'India' as NewsCategory, rssUrl: 'https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en' },
+  { id: 'gnews-sci', name: 'Science & ISRO Digest', lang: 'en' as NewsLanguage, category: 'Science' as NewsCategory, rssUrl: 'https://news.google.com/rss/search?q=science+ISRO+space+discoveries&hl=en-IN&gl=IN&ceid=IN:en' },
+  { id: 'gnews-hist', name: 'Indian History & Heritage', lang: 'en' as NewsLanguage, category: 'Historical' as NewsCategory, rssUrl: 'https://news.google.com/rss/search?q=India+history+heritage+culture&hl=en-IN&gl=IN&ceid=IN:en' },
+  { id: 'gnews-kids', name: 'Kids & Education India', lang: 'en' as NewsLanguage, category: 'Kids' as NewsCategory, rssUrl: 'https://news.google.com/rss/search?q=children+education+india&hl=en-IN&gl=IN&ceid=IN:en' },
+  { id: 'gnews-devo', name: 'Temples & Devotional Digest', lang: 'en' as NewsLanguage, category: 'Devotional' as NewsCategory, rssUrl: 'https://news.google.com/rss/search?q=Hindu+temples+devotional+festivals+india&hl=en-IN&gl=IN&ceid=IN:en' },
 ];
 
 const NEWS_CACHE_KEY = 'fp_short_news_cache_v1';
@@ -133,14 +157,20 @@ export async function fetchShortNews(language: NewsLanguage = 'te'): Promise<{
       title:
         language === 'te'
           ? `${s.name} — లైవ్ తెలుగు వార్తలు చదవండి`
-          : `${s.name} — Live India Headlines`,
+          : language === 'hi'
+            ? `${s.name} — ताज़ा हिन्दी समाचार पढ़ें`
+            : `${s.name} — Live Headlines`,
       summary:
         language === 'te'
           ? 'తాజా తెలుగు రాష్ట్రాల, జాతీయ మరియు అంతర్జాతీయ వార్తల కోసం అధికారిక ప్రచురణకర్త ఫీడ్‌ను తెరవండి. (సర్వర్ RSS ప్రాక్సీ డిప్లాయ్ చేసిన తర్వాత ఆటోమేటిక్ కార్డులు లోడ్ అవుతాయి.)'
-          : 'Open verified publisher headlines directly or deploy Supabase Edge Function `news-rss-proxy` for live swipeable summaries.',
+          : language === 'hi'
+            ? 'ताज़ा राष्ट्रीय, विज्ञान और परिवार समाचार के लिए आधिकारिक प्रकाशक फ़ीड खोलें या लाइव कार्ड हेतु Supabase Edge Function `news-rss-proxy` डिप्लॉय करें।'
+            : 'Open verified publisher headlines directly or deploy Supabase Edge Function `news-rss-proxy` for live swipeable summaries.',
       sourceName: s.name,
       sourceUrl: s.rssUrl.includes('news.google.com')
-        ? `https://news.google.com/topstories?hl=${language === 'te' ? 'te&gl=IN&ceid=IN:te' : 'en-IN&gl=IN&ceid=IN:en'}`
+        ? `https://news.google.com/topstories?hl=${
+            language === 'te' ? 'te&gl=IN&ceid=IN:te' : language === 'hi' ? 'hi&gl=IN&ceid=IN:hi' : 'en-IN&gl=IN&ceid=IN:en'
+          }`
         : new URL(s.rssUrl).origin,
       publishedAt: new Date().toISOString(),
       language,

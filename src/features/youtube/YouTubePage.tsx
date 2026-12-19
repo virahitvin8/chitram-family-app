@@ -15,7 +15,7 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { loadCuratedFamilyFeeds, searchYouTube } from '../../services/youtubeService';
-import { DEFAULT_FOLLOWED_CHANNELS } from '../../data/followedChannels';
+import { DEFAULT_FOLLOWED_CHANNELS, type FollowedChannelCategory } from '../../data/followedChannels';
 import { normalizeMediaLink } from '../../services/linkNormalizer';
 import { openExternalHttpUrl } from '../../services/nativeBridge';
 import { useAppStore } from '../../store/useAppStore';
@@ -26,10 +26,25 @@ import WavePanel from '../../components/layout/WavePanel';
 
 const QUICK_TOPICS = [
   'Telugu Family Comedy',
-  'Telugu Folk & Devotional Songs',
-  'Kids Bedtime Stories',
-  'Nature 4K Relaxing',
-  'Home Cooking Recipes',
+  'Telugu Bhakthi Songs',
+  'Indian History & Kings',
+  'ISRO Science & Space',
+  'Hindi Family Shows',
+  'English Science Visuals',
+  'Kids Animated Stories',
+  'Bhagavad Gita Devotional',
+];
+
+const YT_SECTIONS: ('All' | FollowedChannelCategory)[] = [
+  'All',
+  'Telugu',
+  'English',
+  'Hindi',
+  'Indian',
+  'Science',
+  'Historical',
+  'Kids',
+  'Devotional',
 ];
 
 export default function YouTubePage() {
@@ -41,17 +56,23 @@ export default function YouTubePage() {
   const [showPasteUtility, setShowPasteUtility] = useState(false);
   const [pasteUrl, setPasteUrl] = useState('');
   const [pasteError, setPasteError] = useState('');
+  const [selectedSection, setSelectedSection] = useState<'All' | FollowedChannelCategory>('All');
   const [selectedChannel, setSelectedChannel] = useState<string>('ALL');
   const [shortSlideIndex, setShortSlideIndex] = useState(0);
 
   const visibleChannels = useMemo(
-    () => DEFAULT_FOLLOWED_CHANNELS.filter((c) => c.brackets.includes(activeBracket)),
-    [activeBracket]
+    () =>
+      DEFAULT_FOLLOWED_CHANNELS.filter(
+        (c) =>
+          c.brackets.includes(activeBracket) &&
+          (selectedSection === 'All' || c.category === selectedSection)
+      ),
+    [activeBracket, selectedSection]
   );
 
   // Automatic discovery feed from followed YouTube Channel RSS (0 API quota, no URL pasting required)
   const { data: curatedItems = [], isFetching: loadingCurated } = useQuery({
-    queryKey: ['yt-curated-rss', activeBracket],
+    queryKey: ['yt-curated-rss', activeBracket, selectedSection],
     queryFn: () => loadCuratedFamilyFeeds(visibleChannels),
     staleTime: 15 * 60 * 1000,
   });
@@ -183,8 +204,28 @@ export default function YouTubePage() {
         </button>
       </form>
 
-      {/* Followed Channels & Quick Topics */}
+      {/* Category Sections + Followed Channels & Quick Topics */}
       <div className="space-y-2">
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {YT_SECTIONS.map((sec) => (
+            <button
+              key={sec}
+              onClick={() => {
+                setSubmittedQuery('');
+                setSelectedSection(sec);
+                setSelectedChannel('ALL');
+              }}
+              className={`min-h-[44px] px-4 rounded-xl text-xs font-extrabold whitespace-nowrap border ${
+                !submittedQuery && selectedSection === sec
+                  ? 'bg-[#F59E0B] text-[#052e16] border-[#fbbf24]'
+                  : 'bg-[#0c291b] text-[#cbead5] border-[#3f7e52]'
+              }`}
+            >
+              {sec}
+            </button>
+          ))}
+        </div>
+
         <div className="flex gap-2 overflow-x-auto pb-1">
           <button
             onClick={() => {

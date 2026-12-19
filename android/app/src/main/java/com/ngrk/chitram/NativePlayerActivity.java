@@ -17,7 +17,9 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
+import androidx.media3.exoplayer.DefaultLoadControl;
 import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.trackselection.DefaultTrackSelector;
 import androidx.media3.ui.PlayerView;
 
 public class NativePlayerActivity extends AppCompatActivity {
@@ -100,7 +102,14 @@ public class NativePlayerActivity extends AppCompatActivity {
 
         setContentView(root);
 
-        player = new ExoPlayer.Builder(this).build();
+        DefaultLoadControl loadControl = new DefaultLoadControl.Builder()
+            .setBufferDurationsMs(15000, 60000, 2000, 4500)
+            .build();
+        DefaultTrackSelector trackSelector = new DefaultTrackSelector(this);
+        player = new ExoPlayer.Builder(this)
+            .setLoadControl(loadControl)
+            .setTrackSelector(trackSelector)
+            .build();
         playerView.setPlayer(player);
         player.addListener(new Player.Listener() {
             @Override

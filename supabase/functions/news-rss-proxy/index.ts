@@ -11,8 +11,36 @@ const NEWS_FEEDS = {
     { source: 'TV9 Telugu', category: 'Telugu States', url: 'https://tv9telugu.com/feed' },
     { source: 'Google News తెలుగు', category: 'All', url: 'https://news.google.com/rss?hl=te&gl=IN&ceid=IN:te' },
   ],
+  hi: [
+    { source: 'Google News हिन्दी', category: 'India', url: 'https://news.google.com/rss?hl=hi&gl=IN&ceid=IN:hi' },
+    {
+      source: 'हिन्दी विज्ञान समाचार',
+      category: 'Science',
+      url: 'https://news.google.com/rss/search?q=ISRO+India+science&hl=hi&gl=IN&ceid=IN:hi',
+    },
+  ],
   en: [
     { source: 'Google News India', category: 'India', url: 'https://news.google.com/rss?hl=en-IN&gl=IN&ceid=IN:en' },
+    {
+      source: 'Science & ISRO Digest',
+      category: 'Science',
+      url: 'https://news.google.com/rss/search?q=science+ISRO+space+discoveries&hl=en-IN&gl=IN&ceid=IN:en',
+    },
+    {
+      source: 'Indian History & Heritage',
+      category: 'Historical',
+      url: 'https://news.google.com/rss/search?q=India+history+heritage+culture&hl=en-IN&gl=IN&ceid=IN:en',
+    },
+    {
+      source: 'Kids & Education India',
+      category: 'Kids',
+      url: 'https://news.google.com/rss/search?q=children+education+india&hl=en-IN&gl=IN&ceid=IN:en',
+    },
+    {
+      source: 'Temples & Devotional Digest',
+      category: 'Devotional',
+      url: 'https://news.google.com/rss/search?q=Hindu+temples+devotional+festivals+india&hl=en-IN&gl=IN&ceid=IN:en',
+    },
   ],
 } as const;
 
@@ -38,7 +66,7 @@ function clipWords(text: string, count = 55): string {
   return words.length <= count ? words.join(' ') : `${words.slice(0, count).join(' ')}…`;
 }
 
-function parseRssBlocks(xml: string, sourceName: string, language: 'te' | 'en', category: string) {
+function parseRssBlocks(xml: string, sourceName: string, language: 'te' | 'hi' | 'en', category: string) {
   const blocks = xml.match(/<item\b[\s\S]*?<\/item>/gi) || [];
   return blocks.slice(0, 12).map((itemXml, idx) => {
     const title = decodeText(pickTag(itemXml, 'title') || 'Update');
@@ -116,7 +144,9 @@ serve(async (req) => {
       });
     }
 
-    const lang = (body.language || url.searchParams.get('lang') || 'te') === 'en' ? 'en' : 'te';
+    const rawLang = String(body.language || url.searchParams.get('lang') || 'te');
+    const lang: 'te' | 'hi' | 'en' =
+      rawLang === 'en' ? 'en' : rawLang === 'hi' ? 'hi' : 'te';
     const feeds = NEWS_FEEDS[lang];
     const settled = await Promise.allSettled(
       feeds.map(async (feed) => {
